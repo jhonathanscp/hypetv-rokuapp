@@ -1,0 +1,234 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- HypeTv on Roku (1920×1080), as the prototype approved on 2026-11-27 (prints/roku-*.png):
+     - Conecte sua lista: a code and its QR for the phone (hypetvbr.com/r), Digitar na TV, Código de desenvolvedor;
+     - Início: the title's picture on the right two thirds, its name, facts and Assistir; Continuar assistindo and the
+       site's rows below (Top 10 with the big numbers);
+     - Filmes / Séries / Ao vivo: the categories with their posters fanned, then a category's titles;
+     - Busca, Suas listas, a title's page (a show's seasons and episodes) and the player over it all.
+     The menu on the left is icons; with the focus it opens with the names. The server works the pages out
+     (api/roku/lista/…, server/roku.ts) from the list kept here (Store.brs); the player plays from the list's panel. -->
+<component name="MainScene" extends="Scene">
+    <interface>
+        <field id="exitApp" type="boolean" alwaysNotify="true" />
+    </interface>
+    <script type="text/brightscript" uri="MainScene.brs" />
+    <script type="text/brightscript" uri="Fonts.brs" />
+    <script type="text/brightscript" uri="Ui.brs" />
+    <script type="text/brightscript" uri="Store.brs" />
+    <script type="text/brightscript" uri="Connect.brs" />
+    <script type="text/brightscript" uri="Home.brs" />
+    <script type="text/brightscript" uri="Section.brs" />
+    <script type="text/brightscript" uri="Detail.brs" />
+    <script type="text/brightscript" uri="Player.brs" />
+    <script type="text/brightscript" uri="Parental.brs" />
+    <script type="text/brightscript" uri="Account.brs" />
+    <children>
+        <Rectangle id="canvas" width="1920" height="1080" color="0x0A0A0FFF" />
+        <!-- Holds the remote for the menu, the buttons and the player (MainScene.brs focusZone): the scene can't take
+             it back from a list, being above it, so the list would keep moving under the open menu. -->
+        <Group id="remote" />
+
+        <!-- The title's picture: the right two thirds, fading into the page (one picture, hero_fade.png). -->
+        <Group id="backdropGroup" translation="[576,0]" visible="false">
+            <Poster id="backdrop" width="1344" height="756" loadWidth="1280" loadHeight="720" loadDisplayMode="scaleToZoom" />
+            <Poster id="heroFade" uri="pkg:/images/hero_fade.png" width="1344" height="756" />
+        </Group>
+
+        <Group id="pages">
+            <!-- Conecte sua lista -->
+            <Group id="connect" visible="false">
+                <Poster uri="pkg:/images/logo.png" translation="[168,128]" width="198" height="46" />
+                <Group id="connectTitle" translation="[168,300]" />
+                <Label id="connectLead" translation="[168,432]" width="860" wrap="true" maxLines="3" lineSpacing="8" color="0xC8C8D0FF" />
+                <Group id="connectSteps" translation="[168,560]" />
+                <Group id="connectButtons" translation="[168,860]" />
+                <Label id="connectNote" translation="[168,972]" width="900" color="0x9A9AA6FF" />
+                <Poster uri="pkg:/images/qrcard.9.png" translation="[1192,148]" width="560" height="784" />
+                <Poster id="qr" translation="[1256,212]" width="432" height="432" loadWidth="432" loadHeight="432" />
+                <Label id="qrWait" translation="[1256,212]" width="432" height="432" horizAlign="center" vertAlign="center" color="0x55555FFF" text="Gerando o código…" />
+                <Label id="code" translation="[1192,684]" width="560" horizAlign="center" color="0x0A0A0FFF" />
+                <Label id="codeHint" translation="[1192,786]" width="560" horizAlign="center" wrap="true" maxLines="3" lineSpacing="6" color="0x55555FFF" />
+            </Group>
+
+            <!-- Código de desenvolvedor -->
+            <Group id="devcode" visible="false">
+                <Poster uri="pkg:/images/logo.png" translation="[168,176]" width="198" height="46" />
+                <Group id="devTitle" translation="[168,340]" />
+                <Label id="devLead" translation="[168,600]" width="760" wrap="true" maxLines="3" lineSpacing="8" color="0xC8C8D0FF" text="Para quem testa o HypeTv: o código abre as listas do servidor nesta Roku, com os canais ao vivo." />
+                <Poster uri="pkg:/images/field.9.png" translation="[168,728]" width="520" height="112" />
+                <Label id="devDots" translation="[204,728]" height="112" vertAlign="center" color="0xEDEDF0FF" />
+                <Rectangle id="devCaret" translation="[204,760]" width="3" height="48" color="0xFF7F5CFF" />
+                <Label id="devNote" translation="[168,868]" width="900" color="0x9A9AA6FF" text="Use as setas e o OK do controle para digitar." />
+                <MarkupGrid id="pad" translation="[1183,321]" itemComponentName="KeyItem" numColumns="3" numRows="4"
+                    itemSize="[194,140]" itemSpacing="[0,0]" drawFocusFeedback="false"
+                    vertFocusAnimationStyle="floatingFocus" />
+            </Group>
+
+            <!-- Suas listas -->
+            <Group id="listsPage" visible="false">
+                <Label id="listsTitle" translation="[168,168]" color="0xEDEDF0FF" text="Suas listas" />
+                <Label id="listsCaption" translation="[168,250]" width="1500" color="0x9A9AA6FF" text="A lista em uso é a que aparece no Início. Aperte o botão * do controle para remover uma lista." />
+                <MarkupGrid id="listGrid" translation="[159,311]" itemComponentName="ListItem" numColumns="1" numRows="5"
+                    itemSize="[1120,130]" itemSpacing="[0,6]" drawFocusFeedback="false"
+                    vertFocusAnimationStyle="floatingFocus" />
+                <Group id="listButtons" translation="[1360,320]" />
+                <Label id="listsNote" translation="[1360,540]" width="460" wrap="true" maxLines="4" lineSpacing="6" color="0x9A9AA6FF" />
+            </Group>
+
+            <!-- Controle parental (Parental.brs) -->
+            <Group id="parentalPage" visible="false">
+                <Group id="parentalTitle" translation="[168,176]" />
+                <Label id="parentalLead" translation="[168,420]" width="820" wrap="true" maxLines="3" lineSpacing="8" color="0xC8C8D0FF" />
+                <Group id="parentalStatus" translation="[168,592]">
+                    <Poster id="parentalStatusBg" uri="pkg:/images/pill_glass_sm.9.png" width="360" height="60" />
+                    <Poster id="parentalDot" uri="pkg:/images/sep.png" translation="[24,25]" width="10" height="10" />
+                    <Label id="parentalStatusText" translation="[48,0]" height="60" vertAlign="center" color="0xEDEDF0FF" />
+                </Group>
+                <Group id="parentalButtons" translation="[168,700]" />
+                <Group id="pinGroup" visible="false">
+                    <Poster uri="pkg:/images/field.9.png" translation="[168,560]" width="520" height="112" />
+                    <Label id="pinDots" translation="[204,560]" height="112" vertAlign="center" color="0xEDEDF0FF" />
+                    <MarkupGrid id="pinPad" translation="[1183,321]" itemComponentName="KeyItem" numColumns="3" numRows="4"
+                        itemSize="[194,140]" itemSpacing="[0,0]" drawFocusFeedback="false"
+                        vertFocusAnimationStyle="floatingFocus" />
+                </Group>
+                <Label id="parentalNote" translation="[168,812]" width="900" color="0x9A9AA6FF" />
+            </Group>
+
+            <!-- Início -->
+            <Group id="home" visible="false">
+                <Group id="homeBody">
+                    <Label id="heroTitle" translation="[168,196]" width="1000" maxLines="2" wrap="true" lineSpacing="-6" color="0xEDEDF0FF" />
+                    <Group id="heroFacts" translation="[168,0]" />
+                    <Label id="heroPlot" width="820" maxLines="2" wrap="true" lineSpacing="10" color="0xC8C8D0FF" />
+                    <Group id="heroButtons" />
+                    <RowList id="rows" translation="[168,700]" itemComponentName="CardItem" numRows="3"
+                        itemSize="[1752,420]" rowItemSize="[[212,396]]" rowItemSpacing="[[28,0]]" itemSpacing="[0,36]"
+                        showRowLabel="[true]" rowLabelOffset="[[0,20]]" rowLabelColor="0xEDEDF0FF" drawFocusFeedback="false"
+                        vertFocusAnimationStyle="fixedFocus" rowFocusAnimationStyle="floatingFocus" />
+                </Group>
+            </Group>
+
+            <!-- Filmes / Séries / Ao vivo: the categories, then a category's titles -->
+            <Group id="section" visible="false">
+                <Label id="sectionTitle" translation="[168,150]" color="0xEDEDF0FF" />
+                <Label id="sectionCaption" translation="[168,232]" width="1500" color="0x9A9AA6FF" />
+                <MarkupGrid id="mosaic" translation="[159,281]" itemComponentName="CategoryCard" numColumns="4" numRows="3"
+                    itemSize="[410,250]" itemSpacing="[10,10]" drawFocusFeedback="false"
+                    vertFocusAnimationStyle="floatingFocus" />
+                <MarkupGrid id="titles" visible="false" translation="[168,290]" itemComponentName="CardItem" numColumns="7" numRows="2"
+                    itemSize="[212,396]" itemSpacing="[28,28]" drawFocusFeedback="false"
+                    vertFocusAnimationStyle="floatingFocus" />
+            </Group>
+
+            <!-- Busca -->
+            <Group id="search" visible="false">
+                <Poster uri="pkg:/images/field.9.png" translation="[168,150]" width="576" height="88" />
+                <Poster uri="pkg:/images/icon_search.png" translation="[196,178]" width="32" height="32" blendColor="0x9A9AA6FF" />
+                <Label id="query" translation="[244,150]" width="480" height="88" vertAlign="center" color="0xEDEDF0FF" />
+                <MarkupGrid id="keys" translation="[159,262]" itemComponentName="KeyItem" numColumns="6" numRows="6"
+                    itemSize="[99,99]" itemSpacing="[0,0]" drawFocusFeedback="false"
+                    vertFocusAnimationStyle="floatingFocus" />
+                <Group id="keyActions" translation="[168,880]" />
+                <Label id="resultsTitle" translation="[840,150]" width="1000" height="88" vertAlign="center" color="0xEDEDF0FF" />
+                <MarkupGrid id="results" translation="[840,272]" itemComponentName="CardItem" numColumns="4" numRows="2"
+                    itemSize="[212,396]" itemSpacing="[28,28]" drawFocusFeedback="false"
+                    vertFocusAnimationStyle="floatingFocus" />
+            </Group>
+
+            <!-- A title's page -->
+            <Group id="detail" visible="false">
+                <Group id="detailBody">
+                    <Label id="detailTitle" translation="[168,190]" width="1100" maxLines="2" wrap="true" lineSpacing="-6" color="0xEDEDF0FF" />
+                    <Group id="detailFacts" translation="[168,0]" />
+                    <Label id="detailPlot" width="840" maxLines="3" wrap="true" lineSpacing="10" color="0xC8C8D0FF" />
+                    <Label id="detailPeople" width="1000" maxLines="1" color="0x9A9AA6FF" />
+                    <Group id="detailButtons" />
+                    <RowList id="seasons" visible="false" itemComponentName="SeasonItem" numRows="1"
+                        itemSize="[1700,60]" rowItemSize="[[220,60]]" rowItemSpacing="[[16,0]]" showRowLabel="[false]"
+                        drawFocusFeedback="false" rowFocusAnimationStyle="floatingFocus" />
+                    <RowList id="episodes" visible="false" itemComponentName="CardItem" numRows="1"
+                        itemSize="[1752,300]" rowItemSize="[[384,300]]" rowItemSpacing="[[28,0]]" showRowLabel="[false]"
+                        drawFocusFeedback="false" rowFocusAnimationStyle="floatingFocus" />
+                </Group>
+            </Group>
+        </Group>
+
+        <!-- The top bar: the logo, the clock and the list in use. -->
+        <Group id="topBar">
+            <Poster id="topFade" uri="pkg:/images/top_fade.png" width="1920" height="180" visible="false" />
+            <Poster id="logo" uri="pkg:/images/logo.png" translation="[168,64]" width="198" height="46" />
+            <Label id="clock" translation="[1300,56]" width="200" height="64" horizAlign="right" vertAlign="center" color="0xC8C8D0FF" />
+            <Group id="listChip" translation="[1600,58]">
+                <Poster id="listChipBg" uri="pkg:/images/pill_glass_sm.9.png" width="224" height="60" />
+                <Poster uri="pkg:/images/icon_list.png" translation="[22,17]" width="26" height="26" blendColor="0xEDEDF0FF" />
+                <Label id="listName" translation="[62,0]" height="60" vertAlign="center" color="0xEDEDF0FF" />
+            </Group>
+        </Group>
+
+        <!-- The menu: icons; open (with the focus), a panel with the names over the page. -->
+        <Group id="rail">
+            <Poster id="menuPanel" uri="pkg:/images/menu_panel.png" width="520" height="1080" visible="false" />
+            <Group id="railItems" />
+        </Group>
+
+        <!-- Loading and messages, in the middle of the page. -->
+        <Group id="loading" visible="false">
+            <Poster id="spinner" uri="pkg:/images/spinner.png" translation="[1012,470]" width="64" height="64" scaleRotateCenter="[32,32]" />
+        </Group>
+        <Label id="status" translation="[268,560]" width="1552" height="160" horizAlign="center" vertAlign="center" wrap="true" maxLines="3" color="0xC8C8D0FF" />
+
+        <!-- The player -->
+        <Group id="player" visible="false">
+            <Rectangle width="1920" height="1080" color="0x000000FF" />
+            <Video id="video" width="1920" height="1080" enableUI="false" />
+            <Group id="overlay">
+                <Poster uri="pkg:/images/shade_top.png" width="1920" height="340" />
+                <Poster uri="pkg:/images/shade_bottom.png" translation="[0,660]" width="1920" height="420" />
+                <Label id="playerTitle" translation="[96,64]" width="1400" maxLines="1" color="0xEDEDF0FF" />
+                <Label id="playerSub" translation="[96,134]" width="1400" maxLines="1" color="0xC8C8D0FF" />
+                <Label id="playerClock" translation="[1600,72]" width="224" horizAlign="right" color="0xC8C8D0FF" />
+                <Poster id="playerCenter" uri="pkg:/images/play_big.png" translation="[886,466]" width="148" height="148" visible="false" />
+                <Group id="vodBar">
+                    <Label id="timeNow" translation="[96,852]" width="400" color="0xEDEDF0FF" />
+                    <Label id="timeEnd" translation="[1424,852]" width="400" horizAlign="right" color="0xC8C8D0FF" />
+                    <Rectangle id="seekTrack" translation="[96,906]" width="1728" height="8" color="0xFFFFFF40" />
+                    <Rectangle id="seekFill" translation="[96,906]" width="0" height="8" color="0xFF7F5CFF" />
+                    <Poster id="seekThumb" uri="pkg:/images/dot.png" translation="[82,896]" width="28" height="28" blendColor="0xEDEDF0FF" />
+                </Group>
+                <Group id="liveTag" visible="false" translation="[96,890]">
+                    <Poster uri="pkg:/images/dot_live.png" translation="[0,10]" width="14" height="14" />
+                    <Label id="liveLabel" translation="[28,0]" text="Ao vivo" color="0xEDEDF0FF" />
+                </Group>
+                <Group id="hints" translation="[96,962]" />
+                <Group id="nextPill" visible="false" />
+            </Group>
+            <Group id="buffering" visible="false">
+                <Poster id="playerSpinner" uri="pkg:/images/spinner.png" translation="[928,508]" width="64" height="64" scaleRotateCenter="[32,32]" />
+                <Label id="bufferLabel" translation="[560,592]" width="800" horizAlign="center" color="0xC8C8D0FF" />
+            </Group>
+            <Group id="playerError" visible="false">
+                <Rectangle width="1920" height="1080" color="0x0A0A0FE6" />
+                <Poster uri="pkg:/images/icon_alert.png" translation="[928,300]" width="64" height="64" blendColor="0xFF6369FF" />
+                <Label id="errorTitle" translation="[360,392]" width="1200" horizAlign="center" color="0xEDEDF0FF" text="Não deu pra tocar" />
+                <Label id="errorText" translation="[460,468]" width="1000" horizAlign="center" wrap="true" maxLines="4" lineSpacing="8" color="0xC8C8D0FF" />
+                <Group id="errorButtons" translation="[0,680]" />
+            </Group>
+        </Group>
+
+        <Animation id="slide" duration="0.24" easeFunction="outCubic">
+            <Vector2DFieldInterpolator id="slideMove" key="[0.0,1.0]" keyValue="[[0,0],[0,0]]" fieldToInterp="homeBody.translation" />
+        </Animation>
+        <Animation id="spin" duration="0.9" repeat="true" easeFunction="linear">
+            <FloatFieldInterpolator key="[0.0,1.0]" keyValue="[0.0,-6.2832]" fieldToInterp="spinner.rotation" />
+            <FloatFieldInterpolator key="[0.0,1.0]" keyValue="[0.0,-6.2832]" fieldToInterp="playerSpinner.rotation" />
+        </Animation>
+        <Timer id="clockTimer" repeat="true" duration="20" />
+        <Timer id="typing" repeat="false" duration="0.6" />
+        <Timer id="retry" repeat="false" duration="4" />
+        <Timer id="overlayTimer" repeat="false" duration="4" />
+        <Timer id="seekTimer" repeat="false" duration="0.7" />
+        <Timer id="saveTimer" repeat="true" duration="15" />
+        <Timer id="startTimer" repeat="false" duration="25" />
+    </children>
+</component>

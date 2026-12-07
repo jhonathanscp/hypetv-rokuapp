@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A key of an on-screen keyboard (the developer code's keypad, prints/roku-1b-codigo-dev.png, and Busca's letters):
+     a dark rounded key with its letter, or an icon and a word (Apagar, Entrar); `white` for the key that sends. The
+     key sits 9 px inside the grid's item, so its ring stands off it. -->
+<component name="KeyItem" extends="Group">
+    <interface>
+        <field id="itemContent" type="node" onChange="show" />
+        <field id="width" type="float" onChange="layout" />
+        <field id="height" type="float" onChange="layout" />
+        <field id="focusPercent" type="float" onChange="focus" />
+        <field id="itemHasFocus" type="boolean" onChange="focus" />
+        <field id="gridHasFocus" type="boolean" onChange="focus" />
+    </interface>
+    <script type="text/brightscript" uri="KeyItem.brs" />
+    <script type="text/brightscript" uri="Fonts.brs" />
+    <children>
+        <Poster id="bg" uri="pkg:/images/key.9.png" translation="[9,9]" />
+        <Poster id="icon" width="34" height="34" visible="false" />
+        <Label id="letter" horizAlign="center" vertAlign="center" color="0xEDEDF0FF" />
+        <Poster id="ring" uri="pkg:/images/ring_key.9.png" visible="false" />
+    </children>
+</component>

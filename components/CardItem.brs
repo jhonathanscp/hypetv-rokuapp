@@ -1,0 +1,126 @@
+sub init()
+    for each id in ["rank", "frame", "card", "fallback", "picture", "track", "fill", "corners", "ring", "name", "star", "meta"]
+        m[id] = m.top.findNode(id)
+    end for
+    m.name.font = brandFont(24, "b")
+    m.meta.font = brandFont(22, "r")
+    m.fallback.font = brandFont(22, "b")
+    m.focused = false
+end sub
+
+function field(c as object, name as string) as dynamic
+    if c = invalid or not c.hasField(name) then return invalid
+    return c.getField(name)
+end function
+
+function textOf(c as object, name as string) as string
+    v = field(c, name)
+    if v = invalid then return ""
+    return v
+end function
+
+sub show()
+    c = m.top.itemContent
+    if c = invalid then return
+    m.mode = textOf(c, "mode")
+    if m.mode = "" then m.mode = "poster"
+    m.fallback.text = c.title
+    m.name.text = c.title
+    score = textOf(c, "score")
+    year = textOf(c, "meta")
+    m.star.visible = score <> ""
+    if score <> "" and year <> ""
+        m.meta.text = score + "  ·  " + year
+    else
+        m.meta.text = score + year
+    end if
+    layout()
+    ' The picture last, at the size it's drawn: a Roku keeps every pixel it decodes.
+    m.picture.uri = c.HDPosterUrl
+end sub
+
+sub layout()
+    w = m.top.width
+    if w <= 0 or m.mode = invalid then return
+    c = m.top.itemContent
+    left = 0
+    m.rank.visible = false
+    if m.mode = "rank"
+        ' The number's picture (rank_N.png, art.ts): 200×300, "10" 240×300, its right edge 34 px under the poster.
+        rank = field(c, "rank")
+        if rank = invalid then rank = 1
+        left = w - 212
+        rw = 200
+        if rank >= 10 then rw = 240
+        m.rank.uri = "pkg:/images/rank_" + rank.ToStr() + ".png"
+        m.rank.width = rw
+        m.rank.height = 300
+        m.rank.translation = [left + 34 - rw, 6]
+        m.rank.visible = true
+    end if
+    pw = w - left
+    if m.mode = "wide" or m.mode = "channel"
+        ph = Int(pw * 9 / 16)
+    else
+        ph = Int(pw * 3 / 2)
+    end if
+    m.frame.translation = [left, 0]
+    m.card.width = pw
+    m.card.height = ph
+    m.corners.width = pw
+    m.corners.height = ph
+    m.fallback.translation = [16, 0]
+    m.fallback.width = pw - 32
+    m.fallback.height = ph
+    if m.mode = "channel"
+        ' A logo, whole, inside the card.
+        m.picture.loadDisplayMode = "scaleToFit"
+        m.picture.translation = [28, 20]
+        m.picture.width = pw - 56
+        m.picture.height = ph - 40
+    else
+        m.picture.loadDisplayMode = "scaleToZoom"
+        m.picture.translation = [0, 0]
+        m.picture.width = pw
+        m.picture.height = ph
+    end if
+    m.picture.loadWidth = m.picture.width
+    m.picture.loadHeight = m.picture.height
+    m.ring.width = pw
+    m.ring.height = ph
+    progress = field(c, "progress")
+    if progress = invalid then progress = -1
+    if m.mode = "wide" and progress >= 0
+        m.track.translation = [16, ph - 20]
+        m.track.width = pw - 32
+        m.fill.translation = [16, ph - 20]
+        f = progress
+        if f > 1 then f = 1
+        m.fill.width = Int((pw - 32) * f)
+        m.track.visible = true
+        m.fill.visible = f > 0
+    else
+        m.track.visible = false
+        m.fill.visible = false
+    end if
+    m.name.translation = [0, ph + 14]
+    m.name.width = pw
+    if m.star.visible
+        m.star.translation = [0, ph + 52]
+        m.meta.translation = [26, ph + 48]
+        m.meta.width = pw - 26
+    else
+        m.meta.translation = [0, ph + 48]
+        m.meta.width = pw
+    end if
+end sub
+
+sub focus()
+    inGrid = m.top.gridHasFocus and (m.top.itemHasFocus or m.top.focusPercent > 0.5)
+    inRow = m.top.rowListHasFocus and m.top.rowHasFocus and m.top.focusPercent > 0.5
+    focused = inGrid or inRow
+    if focused = m.focused then return
+    m.focused = focused
+    m.ring.visible = focused
+    if focused then m.name.color = "0xEDEDF0FF" else m.name.color = "0xC8C8D0FF"
+end sub

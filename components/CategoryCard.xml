@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A category of Filmes, Séries or Ao vivo (prints/roku-5-filmes-menu.png): a dark panel with its name and how many
+     titles it has, three of its newest posters fanned on the right. The panel sits 9 px inside the grid's item, so
+     its ring stands off it. -->
+<component name="CategoryCard" extends="Group">
+    <interface>
+        <field id="itemContent" type="node" onChange="show" />
+        <field id="width" type="float" onChange="layout" />
+        <field id="height" type="float" onChange="layout" />
+        <field id="focusPercent" type="float" onChange="focus" />
+        <field id="itemHasFocus" type="boolean" onChange="focus" />
+        <field id="gridHasFocus" type="boolean" onChange="focus" />
+    </interface>
+    <script type="text/brightscript" uri="CategoryCard.brs" />
+    <script type="text/brightscript" uri="Fonts.brs" />
+    <children>
+        <Poster id="panel" uri="pkg:/images/panel.9.png" translation="[9,9]" />
+        <Group id="fan" />
+        <Label id="name" maxLines="2" wrap="true" lineSpacing="0" color="0xEDEDF0FF" />
+        <Label id="count" maxLines="1" color="0x9A9AA6FF" />
+        <Poster id="ring" uri="pkg:/images/ring_panel.9.png" visible="false" />
+    </children>
+</component>

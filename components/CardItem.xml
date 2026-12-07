@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A title in a row or a grid (prints/roku-2-inicio.png, -3, -4): its picture on a rounded card, the name and the
+     year (★ score · year) under it. Its content's `mode` says which:
+     - poster: a film's or show's poster (2:3);
+     - rank: Top 10, the big outlined number behind the poster's left edge;
+     - wide: a still (16:9) with how far it was watched (Continuar assistindo, a show's episodes);
+     - channel: a channel's logo on a wide card.
+     The card draws its own white ring when in focus, on the picture's edge. -->
+<component name="CardItem" extends="Group">
+    <interface>
+        <field id="itemContent" type="node" onChange="show" />
+        <field id="width" type="float" onChange="layout" />
+        <field id="height" type="float" onChange="layout" />
+        <field id="focusPercent" type="float" onChange="focus" />
+        <field id="gridHasFocus" type="boolean" onChange="focus" />
+        <field id="itemHasFocus" type="boolean" onChange="focus" />
+        <field id="rowListHasFocus" type="boolean" onChange="focus" />
+        <field id="rowHasFocus" type="boolean" onChange="focus" />
+    </interface>
+    <script type="text/brightscript" uri="CardItem.brs" />
+    <script type="text/brightscript" uri="Fonts.brs" />
+    <children>
+        <Poster id="rank" visible="false" />
+        <Group id="frame">
+            <Poster id="card" uri="pkg:/images/card.9.png" />
+            <Label id="fallback" horizAlign="center" vertAlign="center" wrap="true" maxLines="4" color="0x8F8F9AFF" />
+            <Poster id="picture" loadDisplayMode="scaleToZoom" />
+            <Rectangle id="track" color="0xFFFFFF47" visible="false" height="6" />
+            <Rectangle id="fill" color="0xFF7F5CFF" visible="false" height="6" />
+            <Poster id="corners" uri="pkg:/images/corners.9.png" />
+            <Poster id="ring" uri="pkg:/images/ring_card.9.png" visible="false" />
+            <Label id="name" maxLines="1" color="0xC8C8D0FF" />
+            <Poster id="star" uri="pkg:/images/icon_star.png" width="20" height="20" blendColor="0xFF7F5CFF" visible="false" />
+            <Label id="meta" maxLines="1" color="0x9A9AA6FF" />
+        </Group>
+    </children>
+</component>

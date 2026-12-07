@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A list kept on this Roku (Suas listas): its name, where it's from, and "Em uso" with the coral dot on the one the
+     app shows. The panel sits 9 px inside the grid's item, so its ring stands off it. -->
+<component name="ListItem" extends="Group">
+    <interface>
+        <field id="itemContent" type="node" onChange="show" />
+        <field id="width" type="float" onChange="layout" />
+        <field id="height" type="float" onChange="layout" />
+        <field id="focusPercent" type="float" onChange="focus" />
+        <field id="itemHasFocus" type="boolean" onChange="focus" />
+        <field id="gridHasFocus" type="boolean" onChange="focus" />
+    </interface>
+    <script type="text/brightscript" uri="ListItem.brs" />
+    <script type="text/brightscript" uri="Fonts.brs" />
+    <children>
+        <Poster id="panel" uri="pkg:/images/panel.9.png" translation="[9,9]" />
+        <Poster id="icon" uri="pkg:/images/icon_list.png" width="36" height="36" blendColor="0x9A9AA6FF" />
+        <Label id="name" maxLines="1" color="0xEDEDF0FF" />
+        <Label id="about" maxLines="1" color="0x9A9AA6FF" />
+        <Poster id="dot" uri="pkg:/images/dot.png" width="10" height="10" visible="false" />
+        <Label id="current" text="Em uso" horizAlign="right" color="0xEDEDF0FF" visible="false" />
+        <Poster id="ring" uri="pkg:/images/ring_panel.9.png" visible="false" />
+    </children>
+</component>

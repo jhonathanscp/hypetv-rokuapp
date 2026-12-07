@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A season's pill on a show's page (prints/roku-4-serie.png): white when its episodes are the ones listed below,
+     glass otherwise; the white ring 9 px off it when in focus. -->
+<component name="SeasonItem" extends="Group">
+    <interface>
+        <field id="itemContent" type="node" onChange="show" />
+        <field id="width" type="float" onChange="layout" />
+        <field id="height" type="float" onChange="layout" />
+        <field id="focusPercent" type="float" onChange="focus" />
+        <field id="rowListHasFocus" type="boolean" onChange="focus" />
+        <field id="rowHasFocus" type="boolean" onChange="focus" />
+    </interface>
+    <script type="text/brightscript" uri="SeasonItem.brs" />
+    <script type="text/brightscript" uri="Fonts.brs" />
+    <children>
+        <Poster id="ring" uri="pkg:/images/ring_pill_sm.9.png" visible="false" />
+        <Poster id="bg" uri="pkg:/images/pill_glass_sm.9.png" />
+        <Label id="name" horizAlign="center" vertAlign="center" color="0xEDEDF0FF" />
+    </children>
+</component>
