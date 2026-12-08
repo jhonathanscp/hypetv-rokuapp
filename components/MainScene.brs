@@ -4,12 +4,12 @@
 ' the lists and what was watched on the Roku, Ui.brs draws the shared pieces.
 '
 ' Zones: rail (the menu), connectButtons, pad (the developer code), listGrid and listButtons (Suas listas), hero
-' and rows (Início), mosaic and titles (a section), keys, keyActions and results (Busca), detailButtons, seasons and
+' and rows (Início), sectionCats and titles (a section), keys, keyActions and results (Busca), detailButtons, seasons and
 ' episodes (a title's page), video (the player, over it all).
 
 sub init()
     m.server = "https://hypetvbr.com/" ' the site, put in by build.ts
-    ids = ["canvas", "remote", "backdropGroup", "backdrop", "pages", "connect", "devcode", "listsPage", "home", "homeBody", "section", "search", "detail", "detailBody", "topBar", "topFade", "logo", "clock", "listChip", "listChipBg", "listName", "rail", "menuPanel", "railItems", "loading", "spinner", "status", "slide", "slideMove", "spin", "clockTimer", "retry", "apiRetryTimer"]
+    ids = ["canvas", "remote", "backdropGroup", "backdrop", "backdropFade", "backdropFadeMove", "pages", "connect", "devcode", "listsPage", "home", "homeBody", "section", "search", "detail", "detailBody", "topBar", "topFade", "logo", "clock", "listChip", "listChipBg", "listName", "rail", "menuPanel", "railItems", "loading", "spinner", "status", "slide", "slideMove", "spin", "clockTimer", "retry", "apiRetryTimer"]
     for each id in ids
         m[id] = m.top.findNode(id)
     end for
@@ -342,6 +342,7 @@ sub showPage(name as string)
     m.topBar.visible = not full
     m.rail.visible = not full
     m.backdropGroup.visible = name = "home" or name = "detail"
+    if name = "detail" then fadeBackdropTo(1.0, true)
     m.homeBody.translation = [0, 0]
     m.detailBody.translation = [0, 0]
     if m.vodHubBody <> invalid then m.vodHubBody.translation = [0, 0]
@@ -439,9 +440,39 @@ sub paintDim()
     if m.zone = "rail" then level = 0.38
     m.pages.opacity = level
     m.topBar.opacity = level
-    pic = 1.0
-    if m.lift > 0 then pic = 0.32
-    m.backdropGroup.opacity = pic * level
+    paintBackdrop()
+end sub
+
+' Início's picture belongs to the hero alone: it fades out under the rows; Detail keeps its title's picture.
+sub paintBackdrop()
+    if m.backdropGroup = invalid then return
+    target = 1.0
+    if m.page = "home" and m.zone <> "hero" then target = 0.0
+    if m.zone = "rail" then target = target * 0.38
+    fadeBackdropTo(target)
+end sub
+
+' Smoothly moves backdropGroup.opacity; `instant` jumps (page entry) instead of animating.
+sub fadeBackdropTo(target as float, instant = false as boolean)
+    if m.backdropGroup = invalid then return
+    if m.backdropFade = invalid
+        m.backdropGroup.opacity = target
+        return
+    end if
+    if instant
+        m.backdropFade.control = "stop"
+        m.backdropGroup.opacity = target
+        m.backdropFadeMove.keyValue = [target, target]
+        return
+    end if
+    cur = m.backdropGroup.opacity
+    m.backdropFade.control = "stop"
+    if cur = target
+        m.backdropGroup.opacity = target
+        return
+    end if
+    m.backdropFadeMove.keyValue = [cur, target]
+    m.backdropFade.control = "start"
 end sub
 
 function railIndexOf(id as string) as integer
@@ -532,7 +563,6 @@ sub focusZone(zone as string)
     m.zone = zone
     node = invalid
     if zone = "rows" then node = m.rows
-    if zone = "mosaic" then node = m.mosaic
     if zone = "titles" then node = m.titles
     if zone = "liveList" then node = m.liveList
     if zone = "sectionCats" then node = m.sectionCats
@@ -560,10 +590,7 @@ sub focusZone(zone as string)
     paintButtons(m.connectButtonsList, m.connectIndex, zone = "connectButtons")
     paintButtons(m.listButtonsList, m.listButtonIndex, zone = "listButtons")
     if m.page = "settings" then paintSettings()
-    if m.page = "section"
-        paintSectionActions()
-        if m.vodHub <> invalid and m.vodHub.visible then paintVodHubPills()
-    end if
+    if m.page = "section" and m.vodHub <> invalid and m.vodHub.visible then paintVodHubPills()
     if m.page = "search"
         paintSearchFilters()
         paintRecentSearches()
@@ -584,6 +611,7 @@ sub focusZone(zone as string)
             lift(m.vodHubBody, 0)
         end if
     end if
+    paintBackdrop()
 end sub
 
 sub lift(body as object, by as dynamic)
@@ -595,7 +623,7 @@ sub lift(body as object, by as dynamic)
     m.lift = by
     m.topFade.visible = by > 0
     m.slide.control = "start"
-    paintDim()
+    paintBackdrop()
 end sub
 
 ' Into the page on screen, from the menu (Right or OK on the page's own item).
@@ -612,8 +640,6 @@ sub enterContent()
     else if p = "section"
         if m.vodHub <> invalid and m.vodHub.visible
             focusZone("vodHubPills")
-        else if m.mosaic.visible
-            focusZone("mosaic")
         else if m.liveList.visible and m.liveList.content <> invalid and m.liveList.content.getChildCount() > 0
             focusZone("liveList")
         else if m.titles.visible and m.titles.content <> invalid and m.titles.content.getChildCount() > 0
@@ -621,7 +647,7 @@ sub enterContent()
         else if m.sectionCats.visible
             focusZone("sectionCats")
         else
-            focusZone("sectionActions")
+            focusZone("rail")
         end if
     else if p = "search"
         focusZone("keys")
@@ -710,10 +736,6 @@ function goBack() as boolean
         restorePage(was)
         return true
     end if
-    if p = "section" and m.mosaic.visible and m.sectionGroups <> invalid and m.sectionGroups.Count() > 0
-        closeSectionMosaic()
-        return true
-    end if
     if p = "section" and isVodKind(m.kind) and m.vodViewMode = "grid" and m.zone <> "rail"
         showVodHub()
         return true
@@ -750,6 +772,7 @@ sub restorePage(was as object)
     m.parentalPage.visible = page = "parental"
     m.settingsPage.visible = page = "settings"
     m.backdropGroup.visible = page = "home" or page = "detail"
+    if page = "detail" then fadeBackdropTo(1.0, true)
     m.homeBody.translation = [0, 0]
     m.detailBody.translation = [0, 0]
     if m.vodHubBody <> invalid then m.vodHubBody.translation = [0, 0]
@@ -801,9 +824,9 @@ sub onRetry()
 end sub
 
 sub tick()
-    now = CreateObject("roDateTime")
-    now.ToLocalTime()
-    m.clock.text = Right("0" + now.GetHours().ToStr(), 2) + ":" + Right("0" + now.GetMinutes().ToStr(), 2)
+    clockNow = CreateObject("roDateTime")
+    clockNow.ToLocalTime()
+    m.clock.text = Right("0" + clockNow.GetHours().ToStr(), 2) + ":" + Right("0" + clockNow.GetMinutes().ToStr(), 2)
     if m.playerClock <> invalid then m.playerClock.text = m.clock.text
     if m.pauseDimClock <> invalid then m.pauseDimClock.text = m.clock.text
 end sub

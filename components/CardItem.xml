@@ -22,12 +22,15 @@
     <children>
         <Poster id="rank" visible="false" />
         <Group id="frame">
-            <Poster id="card" uri="pkg:/images/card.9.png" />
-            <Label id="fallback" horizAlign="center" vertAlign="center" wrap="true" maxLines="4" color="0x8F8F9AFF" />
-            <Poster id="picture" loadDisplayMode="scaleToZoom" loadWidth="212" loadHeight="318" />
-            <Rectangle id="track" color="0xFFFFFF47" visible="false" height="6" />
-            <Rectangle id="fill" color="0xFF7F5CFF" visible="false" height="6" />
-            <Poster id="corners" uri="pkg:/images/corners.9.png" />
+            <!-- The cover, its placeholder and progress sit inside the rounded mask; the ring stays outside it. -->
+            <MaskGroup id="coverMask" maskUri="pkg:/images/mask_poster.png" maskSize="[212,318]">
+                <Poster id="card" uri="pkg:/images/card.9.png" />
+                <Label id="fallback" horizAlign="center" vertAlign="center" wrap="true" maxLines="4" color="0x8F8F9AFF" />
+                <Poster id="picture" loadDisplayMode="scaleToZoom" loadWidth="212" loadHeight="318" />
+                <Rectangle id="track" color="0xFFFFFF47" visible="false" height="6" />
+                <Rectangle id="fill" color="0xFF7F5CFF" visible="false" height="6" />
+                <Poster id="corners" uri="pkg:/images/corners.9.png" />
+            </MaskGroup>
             <Poster id="ring" uri="pkg:/images/ring_card.9.png" visible="false" />
             <Label id="name" maxLines="1" color="0xC8C8D0FF" />
             <Poster id="star" uri="pkg:/images/icon_star.png" width="20" height="20" blendColor="0xFF7F5CFF" visible="false" />

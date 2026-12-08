@@ -23,6 +23,11 @@ sub showHome()
     m.pageId = "home"
     showPage("home")
     paintRail()
+    if m.zone = "rows" then
+        fadeBackdropTo(0.0, true)
+    else
+        fadeBackdropTo(1.0, true)
+    end if
     if m.homeData = invalid
         clearHome()
         showLoading(true)

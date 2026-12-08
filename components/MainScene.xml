@@ -29,8 +29,8 @@
              it back from a list, being above it, so the list would keep moving under the open menu. -->
         <Group id="remote" />
 
-        <!-- The title's picture: the right two thirds, fading into the page (one picture, hero_fade.png). -->
-        <Group id="backdropGroup" translation="[576,0]" visible="false">
+        <!-- The hero's picture: full resolution, fading on left and bottom into #0A0A0F. -->
+        <Group id="backdropGroup" translation="[576,0]" clippingRect="[0,0,1344,756]" visible="false">
             <Poster id="backdrop" width="1344" height="756" loadWidth="1344" loadHeight="756" loadDisplayMode="scaleToZoom" />
             <Poster id="heroFade" uri="pkg:/images/hero_fade.png" width="1344" height="756" />
         </Group>
@@ -131,21 +131,17 @@
                 </Group>
             </Group>
 
-            <!-- Filmes / Séries / Ao vivo: direct category pills + titles grid, with optional mosaic toggle -->
+            <!-- Filmes / Séries / Ao vivo: category pills + titles grid / live EPG list -->
             <Group id="section" visible="false">
                 <Label id="sectionTitle" translation="[168,126]" width="920" maxLines="1" color="0xEDEDF0FF" />
-                <Label id="sectionCaption" translation="[168,186]" width="1000" maxLines="1" color="0x9A9AA6FF" />
-                <Group id="sectionActions" translation="[1180,130]" visible="false" />
-                <RowList id="sectionCats" visible="false" translation="[168,224]" itemComponentName="SeasonItem" numRows="1"
-                    itemSize="[1656,60]" rowItemSize="[[260,60]]" rowItemSpacing="[[16,0]]" showRowLabel="[false]"
+                <Label id="sectionCaption" translation="[168,182]" width="1200" maxLines="1" color="0x9A9AA6FF" />
+                <RowList id="sectionCats" visible="false" translation="[159,218]" itemComponentName="SeasonItem" numRows="1"
+                    itemSize="[1674,80]" rowItemSize="[[278,76]]" rowItemSpacing="[[-2,0]]" showRowLabel="[false]"
                     drawFocusFeedback="false" rowFocusAnimationStyle="floatingFocus" />
-                <MarkupGrid id="mosaic" visible="false" translation="[159,281]" itemComponentName="CategoryCard" numColumns="4" numRows="3"
-                    itemSize="[410,250]" itemSpacing="[10,10]" drawFocusFeedback="false"
-                    vertFocusAnimationStyle="floatingFocus" />
-                <MarkupGrid id="titles" visible="false" translation="[168,312]" itemComponentName="CardItem" numColumns="7" numRows="2"
+                <MarkupGrid id="titles" visible="false" translation="[168,314]" itemComponentName="CardItem" numColumns="7" numRows="2"
                     itemSize="[212,396]" itemSpacing="[28,28]" drawFocusFeedback="false"
                     vertFocusAnimationStyle="floatingFocus" />
-                <MarkupGrid id="liveList" visible="false" translation="[162,300]" itemComponentName="LiveEpgItem" numColumns="1" numRows="7"
+                <MarkupGrid id="liveList" visible="false" translation="[162,306]" itemComponentName="LiveEpgItem" numColumns="1" numRows="7"
                     itemSize="[1668,96]" itemSpacing="[0,8]" drawFocusFeedback="false"
                     vertFocusAnimationStyle="floatingFocus" />
                 <Group id="vodHub" visible="false">
@@ -204,7 +200,7 @@
                     <Label id="detailPeople" width="1000" maxLines="1" color="0x9A9AA6FF" />
                     <Group id="detailButtons" />
                     <RowList id="seasons" visible="false" itemComponentName="SeasonItem" numRows="1"
-                        itemSize="[1700,60]" rowItemSize="[[220,60]]" rowItemSpacing="[[16,0]]" showRowLabel="[false]"
+                        itemSize="[1700,88]" clippingRect="[0,0,1700,88]" rowItemSize="[[220,88]]" rowItemSpacing="[[16,0]]" showRowLabel="[false]"
                         drawFocusFeedback="false" rowFocusAnimationStyle="floatingFocus" />
                     <RowList id="episodes" visible="false" itemComponentName="CardItem" numRows="1"
                         itemSize="[1752,300]" rowItemSize="[[384,300]]" rowItemSpacing="[[28,0]]" showRowLabel="[false]"
@@ -327,6 +323,9 @@
         </Animation>
         <Animation id="settingsSlide" duration="0.2" easeFunction="outCubic">
             <Vector2DFieldInterpolator id="settingsSlideMove" key="[0.0,1.0]" keyValue="[[16,14],[16,14]]" fieldToInterp="settingsScroll.translation" />
+        </Animation>
+        <Animation id="backdropFade" duration="0.2" easeFunction="linear">
+            <FloatFieldInterpolator id="backdropFadeMove" key="[0.0,1.0]" keyValue="[1.0,1.0]" fieldToInterp="backdropGroup.opacity" />
         </Animation>
         <Animation id="spin" duration="0.9" repeat="true" easeFunction="linear">
             <FloatFieldInterpolator key="[0.0,1.0]" keyValue="[0.0,-6.2832]" fieldToInterp="spinner.rotation" />

@@ -38,7 +38,29 @@ function clockOfEpoch(ts as integer) as string
     return Right("0" + dt.GetHours().ToStr(), 2) + ":" + Right("0" + dt.GetMinutes().ToStr(), 2)
 end function
 
+function sanitizeEpgText(raw as string) as string
+    if raw = "" then return ""
+    s = raw.Replace(Chr(8226), " - ").Replace(Chr(8212), " - ").Replace(Chr(8211), " - ").Replace(Chr(8722), " - ")
+    s = s.Replace(Chr(8230), "...").Replace(Chr(8220), Chr(34)).Replace(Chr(8221), Chr(34)).Replace(Chr(8216), "'").Replace(Chr(8217), "'").Replace(Chr(160), " ")
+    out = ""
+    for i = 1 to Len(s)
+        ch = Mid(s, i, 1)
+        code = Asc(ch)
+        if (code >= 32 and code <= 126) or (code >= 160 and code <= 255 and code <> 173)
+            out = out + ch
+        end if
+    end for
+    while Instr(1, out, "  ") > 0
+        out = out.Replace("  ", " ")
+    end while
+    return out.Trim()
+end function
+
 sub show()
+    m.ring.visible = false
+    m.focused = false
+    m.panel.opacity = 0.55
+    m.name.color = "0xC8C8D0FF"
     c = m.top.itemContent
     if m.boundContent <> invalid
         m.boundContent.unobserveField("epgNow")
@@ -50,14 +72,16 @@ sub show()
     c.observeField("epgNow", "onEpgChanged")
     c.observeField("epgNext", "onEpgChanged")
     c.observeField("isFav", "onFavChanged")
-    m.name.text = c.title
+    cleanTitle = sanitizeEpgText(c.title)
+    m.name.text = cleanTitle
     posterUri = c.HDPosterUrl
-    m.logoFallback.text = c.title
+    m.logoFallback.text = cleanTitle
     m.logoFallback.visible = (posterUri = "")
     m.logo.uri = posterUri
     paintFav()
     paintEpg()
     layout()
+    focus()
 end sub
 
 sub onEpgChanged()
@@ -77,6 +101,8 @@ sub paintEpg()
     if m.boundContent = invalid then return
     nowTxt = strFieldOf(m.boundContent, "epgNow")
     nextTxt = strFieldOf(m.boundContent, "epgNext")
+    if nowTxt <> "__loading__" then nowTxt = sanitizeEpgText(nowTxt)
+    nextTxt = sanitizeEpgText(nextTxt)
     sTs = intFieldOf(m.boundContent, "epgStart")
     eTs = intFieldOf(m.boundContent, "epgEnd")
     nTs = intFieldOf(m.boundContent, "epgNextStart")
@@ -180,16 +206,15 @@ sub layout()
 end sub
 
 sub focus()
-    focused = m.top.gridHasFocus and (m.top.itemHasFocus or m.top.focusPercent > 0.5)
-    if focused = m.focused then return
-    m.focused = focused
-    m.ring.visible = focused
-    if focused
+    isFocused = m.top.gridHasFocus and (m.top.itemHasFocus or m.top.focusPercent > 0.5)
+    if isFocused = m.focused then return
+    m.focused = isFocused
+    m.ring.visible = isFocused
+    if isFocused
         m.panel.opacity = 1.0
         m.name.color = "0xEDEDF0FF"
     else
         m.panel.opacity = 0.55
         m.name.color = "0xC8C8D0FF"
     end if
-    paintEpg()
 end sub

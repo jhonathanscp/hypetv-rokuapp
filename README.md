@@ -44,7 +44,7 @@ O **HypeTv** é um cliente de streaming para dispositivos **Roku TV** voltado à
 
 ## 3. Estrutura de Diretórios
 
-O pacote atual do canal possui **109 arquivos** distribuídos na raiz e em 4 pastas:
+O pacote atual do canal possui **111 arquivos** distribuídos na raiz e em 4 pastas:
 
 ```text
 hypetv/
@@ -61,13 +61,13 @@ hypetv/
 │   ├── Parental.brs          # Controle parental por PIN (SHA-256), trava opcional de PIN, filtro local e header servidor
 │   ├── Settings.brs          # Tela Configurações (16 cards deslizantes: rotas, watchdog, banda HLS, autoplay, intro, overlay, tela inicial, parental, PIN, teste de rede, limpeza, info 4K e cota)
 │   ├── Home.brs              # Tela Início (hero, Continuar assistindo com remoção via *, Favoritos, fileiras e tela inicial configurável)
-│   ├── Section.brs           # Seções dinâmicas Filmes/Séries/Ao vivo (pílulas + Todos em Séries/Ao vivo + lista vertical EPG em Ao vivo + mosaico + ordem) e Busca com filtros
+│   ├── Section.brs           # Seções dinâmicas Filmes/Séries/Ao vivo (vitrine VOD + pílulas fixas/EPG vertical em Ao vivo) e Busca com filtros
 │   ├── Detail.brs            # Página de detalhes (filme/série, temporadas, episódios, marcar como visto e autoplay)
 │   ├── Player.brs            # Reprodutor (Video), watchdog configurável, MaxBandwidth, EPG Xtream, gaveta de episódios, escurecedor de pausa, backoff, mini-guia, opções, Recall, término VOD, seek e report
-│   ├── Ui.brs                # Botões, metadados (makeFacts), diálogos de sistema, Base64/época Xtream e helpers JSON/URL
+│   ├── Ui.brs                # Botões, metadados (makeFacts), diálogos de sistema, sanitização/Base64/época Xtream e helpers JSON/URL
 │   ├── Fonts.brs             # Carregamento de fontes da marca com cache em memória (brandFont)
-│   ├── CardItem.xml / .brs   # Renderer de cards (modos poster, rank, wide, channel, channelPoster) com loadWidth/loadHeight estritos
-│   ├── CategoryCard.xml/.brs # Renderer de card de categoria com leque de até 3 pôsteres (120×180)
+│   ├── CardItem.xml / .brs   # Renderer de cards (modos poster, rank, wide, channel, channelPoster) com MaskGroup de cantos arredondados e loadWidth/loadHeight estritos
+│   ├── CategoryCard.xml/.brs # Renderer de card de categoria em vodCatsGrid com leque de até 3 pôsteres (120×180)
 │   ├── KeyItem.xml / .brs    # Renderer de tecla para teclados numéricos (dev/PIN) e alfanumérico (busca)
 │   ├── ListItem.xml / .brs   # Renderer de item da lista salva em Suas listas
 │   ├── LiveEpgItem.xml/.brs  # Renderer de linha vertical (1668×96) com logo, barra de progresso/até HH:MM, A seguir e estrela de favorito em Ao vivo
@@ -78,7 +78,7 @@ hypetv/
 │   ├── InstrumentSerif-Italic.ttf
 │   ├── FragmentMono-Regular.ttf
 │   └── OFL-*.txt
-└── images/                   # Assets gráficos, 9-patches (.9.png), ícones, splash e rankings (73 arquivos)
+└── images/                   # Assets gráficos, 9-patches (.9.png), ícones, splash, rankings, gradientes e máscaras de canto (76 arquivos)
 ```
 
 ---
@@ -117,7 +117,7 @@ flowchart TD
 - **Cena monolítica (`components/MainScene.xml`):** Existe apenas uma `Scene`. Ela importa **12 arquivos `.brs`** diretamente no escopo da `MainScene` (`MainScene.brs`, `Fonts.brs`, `Ui.brs`, `Store.brs`, `Connect.brs`, `Home.brs`, `Section.brs`, `Detail.brs`, `Player.brs`, `Parental.brs`, `Settings.brs`, `Account.brs`). Consequentemente, todos compartilham a variável de estado `m` e o mesmo namespace global de funções.
 - **Telas como `Group`s:** As páginas ficam dentro de `<Group id="pages">` e têm sua visibilidade alternada por `showPage(name)` (`components/MainScene.brs`): `connect`, `devcode`, `listsPage` (`name = "lists"`), `parentalPage` (`name = "parental"`), `settingsPage` (`name = "settings"`), `home`, `section`, `search` e `detail`.
 - **Camadas sobrepostas em `MainScene.xml`:**
-  - `backdropGroup`: Imagem de destaque nos dois terços direitos (`[576,0]`, `1344×756`, `loadWidth`/`loadHeight` `1344×756`) com gradiente `pkg:/images/hero_fade.png`, visível em `home` e `detail`.
+  - `backdropGroup`: Imagem do herói (`[576,0]`, `1344×756`, `loadWidth`/`loadHeight` `1344×756`, `loadDisplayMode="scaleToZoom"`) com gradiente `pkg:/images/hero_fade.png`, visível em `home` e `detail`. Um único `Poster` (`backdrop`): no `Início` exibe exclusivamente `m.homeData.hero` enquanto `m.zone = "hero"` (opacidade `1.0`) e faz fade-out suave via `backdropFade` (`0.2s`) até `0.0` ao descer para `rows`/`lift()`; em `Detail` permanece mostrando o backdrop do título aberto.
   - `topBar`: Logo, relógio (`clock`) e pílula com o nome da lista ativa (`listChip`), ocultos em `connect` e `devcode`.
   - `rail`: Menu lateral retrátil à esquerda (ícones quando fechado; painel `menu_panel.png` com rótulos e escurecimento da página para `opacity = 0.38` via `paintDim` quando `m.zone = "rail"`). **Atualizar catálogo** fica no topo acima de `Início` (`y = 148`) e limpa `m.homeData`, `m.apiCache`, `m.epgCache`, `m.sectionAllCache` e `m.listStatusCache`. O item *Ao vivo* só é inserido se `m.live = true` (sinalizado pela resposta de `inicio`), mantendo espaçamento visual antes de `Configurações` (`y = 834`, que abriga o *Controle parental*) e `Suas listas` (`y = 928`).
   - `loading` / `status`: Spinner animado (`spin`) e label central para mensagens de estado e erro.
@@ -125,6 +125,7 @@ flowchart TD
 - **Timers e animações declarados em `components/MainScene.xml`:**
   - `slide` (`0.24s` `outCubic`): Desliza `homeBody` ou `detailBody` verticalmente (`lift()` em `components/MainScene.brs`) ao navegar para `rows`, `seasons` ou `episodes`.
   - `settingsSlide` (`0.2s` `outCubic`): Desliza `settingsScroll` verticalmente dentro de `settingsViewport` ao navegar pelas opções em `Configurações` (`scrollSettings()` em `components/Settings.brs`).
+  - `backdropFade` (`0.2s` linear): Anima `backdropGroup.opacity` entre `1.0` (hero/`Detail`) e `0.0` (fileiras do `Início`) via `fadeBackdropTo()` em `components/MainScene.brs`.
   - `spin` (`0.9s` loop linear): Gira `spinner` e `playerSpinner`.
   - `clockTimer` (`20s`, repetitivo): Atualiza hora local (`tick`).
   - `typing` (`0.6s`, único): Debounce da busca (`runSearch` em `components/Section.brs`).
@@ -145,16 +146,16 @@ flowchart TD
 
 ### 4.3 Componentes Reutilizáveis (Item Renderers) e `ContentNode`
 
-Todos os renderers estendem `Group`, incluem `Fonts.brs`, desativam o feedback nativo das grades (`drawFocusFeedback="false"`) e desenham seu próprio anel de foco quando `itemHasFocus` / `focusPercent > 0.5` e o container pai (`gridHasFocus` ou `rowListHasFocus` + `rowHasFocus`) está focado:
+Todos os renderers estendem `Group`, incluem `Fonts.brs`, desativam o feedback nativo das grades (`drawFocusFeedback="false"`) e desenham seu próprio anel de foco: em grades (`MarkupGrid`), usam estritamente `itemHasFocus and gridHasFocus` (com reset no início de `show()` para evitar duplicação em células recicladas); em fileiras horizontais (`RowList`), usam `rowListHasFocus and rowHasFocus and focusPercent > 0.5`:
 
 | Componente | Onde é usado | Modos / Campos extras em `ContentNode` | Comportamento |
 |---|---|---|---|
-| `CardItem` (`components/CardItem.xml` / `.brs`) | `rows` (Início), `titles` (Seção), `results` (Busca), `episodes` (Detalhe) | `mode` (`poster`, `rank`, `wide`, `channel`, `channelPoster`), `itemId`, `kind`, `ext`, `score`, `meta`, `rank`, `progress`, `pk`, `si`, `ei` | `poster` (2:3, `212×318`); `rank` exibe `rank_1..10.png`; `wide` (16:9, `384×216`) exibe progresso; `channel` (`384×216`) e `channelPoster` (`212×318`) usam `scaleToFit` com `loadWidth`/`loadHeight` proporcionais |
-| `CategoryCard` (`components/CategoryCard.xml` / `.brs`) | `mosaic` (Filmes/Séries/Ao vivo) | `title`, `ShortDescriptionLine1` (contagem), `groupId`, `posters` (até 3 URIs) | Exibe até 3 pôsteres em leque (`120×180` com `loadWidth`/`loadHeight` estritos) e escurecimento progressivo (`0xFFFFFFFF`, `0xB8B8BCFF`, `0x76767CFF`) |
+| `CardItem` (`components/CardItem.xml` / `.brs`) | `rows` (Início), `titles` (Seção), `results` (Busca), `episodes` (Detalhe) | `mode` (`poster`, `rank`, `wide`, `channel`, `channelPoster`), `itemId`, `kind`, `ext`, `score`, `meta`, `rank`, `progress`, `pk`, `si`, `ei` | `poster` (2:3, `212×318`); `rank` exibe `rank_1..10.png`; `wide` (16:9, `384×216`) exibe progresso; `channel` (`384×216`) e `channelPoster` (`212×318`) usam `scaleToFit` com `loadWidth`/`loadHeight` proporcionais. A capa, o placeholder e o progresso ficam dentro de um `MaskGroup` (`mask_poster.png` / `mask_wide.png`, raio `14`, escalado ao tamanho desenhado), com o anel de foco fora da máscara |
+| `CategoryCard` (`components/CategoryCard.xml` / `.brs`) | `vodCatsGrid` (Filmes/Séries) | `title`, `ShortDescriptionLine1` (contagem), `groupId`, `posters` (até 3 URIs) | Exibe até 3 pôsteres em leque (`120×180` com `loadWidth`/`loadHeight` estritos) e escurecimento progressivo (`0xFFFFFFFF`, `0xB8B8BCFF`, `0x76767CFF`) |
 | `KeyItem` (`components/KeyItem.xml` / `.brs`) | `pad` (Código dev), `pinPad` (PIN), `keys` (Busca) | `title`, `key`, `icon`, `white` (fundo branco para confirmar), `size` | Renderiza teclas alfanuméricas, numéricas ou de ação (`erase`, `check`) |
 | `ListItem` (`components/ListItem.xml` / `.brs`) | `listGrid` (Suas listas) | `title`, `description`, `current` (booleano), `icon` | Mostra nome da lista, host/usuário (ou `"Lista de desenvolvedor"`) e badge `"Em uso"` |
-| `LiveEpgItem` (`components/LiveEpgItem.xml` / `.brs`) | `liveList` (Ao vivo) | `epgNow`, `epgNext`, `epgStart`, `epgEnd`, `epgNextStart`, `isFav`, `itemId`, `kind`, `ext` | Linha horizontal (`1668×96`) com logo `60×60`, nome, programa atual, barra coral + `até HH:MM`, `A seguir` à direita e estrela de favorito reativa via `observeField` |
-| `SeasonItem` (`components/SeasonItem.xml` / `.brs`) | `seasons` (Detalhe), `sectionCats` (Seção) | `title`, `current` (booleano) | Pílula branca quando selecionada (`pill_sm.9.png`), translúcida caso contrário (`pill_glass_sm.9.png`), com truncamento em 1 linha |
+| `LiveEpgItem` (`components/LiveEpgItem.xml` / `.brs`) | `liveList` (Ao vivo) | `epgNow`, `epgNext`, `epgStart`, `epgEnd`, `epgNextStart`, `isFav`, `itemId`, `kind`, `ext` | Linha horizontal (`1668×96`) com logo `60×60`, nome, programa atual (sanitizado contra caracteres ausentes da fonte), barra coral + `até HH:MM`, `A seguir` à direita e estrela de favorito reativa via `observeField` |
+| `SeasonItem` (`components/SeasonItem.xml` / `.brs`) | `seasons` (Detalhe), `sectionCats` (Seção) | `title`, `current` (booleano) | Pílula branca quando selecionada (`pill_sm.9.png`), translúcida caso contrário (`pill_glass_sm.9.png`), com truncamento em 1 linha e folga vertical automática (`9px`) em `sectionCats` e em `seasons` (`Detail`, `rowItemSize` `[[220,88]]`, deixando `6px` de folga acima e abaixo do anel) para não cortar a borda de foco |
 
 ### 4.4 Comunicação Assíncrona (Render Thread vs Task Thread)
 
@@ -170,8 +171,8 @@ Todos os renderers estendem `Group`, incluem `Fonts.brs`, desativam o feedback n
 ### 4.5 Navegação, Gerenciamento de Foco e Controle Remoto
 
 - **Controle centralizado por `m.zone` (`components/MainScene.brs` → `focusZone`):**
-  - Quando o foco vai para uma lista/grade (`rows`, `mosaic`, `titles`, `liveList`, `vodTop10`, `vodNew`, `vodCats`, `sectionCats`, `keys`, `results`, `seasons`, `episodes`, `pad`, `listGrid`, `pinPad`), `focusZone` chama `node.setFocus(true)`.
-  - Quando o foco vai para botões customizados, menu lateral, configurações, ações/filtros, recentes ou player (`rail`, `hero`, `connectButtons`, `listButtons`, `parentalButtons`, `settings`, `vodHubPills`, `sectionActions`, `keyActions`, `searchFilters`, `recent`, `detailButtons`, `video`), `focusZone` atribui o foco ao nó vazio `<Group id="remote" />` — o comentário em `MainScene.xml` e `MainScene.brs` explica que dar foco à própria `Scene` permitiria que listas abaixo dela continuassem capturando eventos direcionais.
+  - Quando o foco vai para uma lista/grade (`rows`, `titles`, `liveList`, `vodTop10`, `vodNew`, `vodCats`, `sectionCats`, `keys`, `results`, `seasons`, `episodes`, `pad`, `listGrid`, `pinPad`), `focusZone` chama `node.setFocus(true)`.
+  - Quando o foco vai para botões customizados, menu lateral, configurações, filtros, recentes ou player (`rail`, `hero`, `connectButtons`, `listButtons`, `parentalButtons`, `settings`, `vodHubPills`, `keyActions`, `searchFilters`, `recent`, `detailButtons`, `video`), `focusZone` atribui o foco ao nó vazio `<Group id="remote" />` — o comentário em `MainScene.xml` e `MainScene.brs` explica que dar foco à própria `Scene` permitiria que listas abaixo dela continuassem capturando eventos direcionais.
 - **Roteamento de teclas (`components/MainScene.brs` → `onKeyEvent`):**
   1. Ignora eventos com `press = false`.
   2. Se `m.zone = "video"` → delega tudo para `playerKey(key)` (`components/Player.brs`).
@@ -184,7 +185,7 @@ Todos os renderers estendem `Group`, incluem `Fonts.brs`, desativam o feedback n
   - `devcode` → retorna para `showConnect(m.connectBack)`.
   - `parental` com teclado de PIN aberto (`m.pinStep <> ""`) → fecha o PIN (`leavePin`); quando aberto via `Configurações` (`m.parentalFromSettings = true`), `Back` retorna para `showSettings()`.
   - `detail` com histórico em `m.stack` → desempilha e restaura página/zona anterior (`restorePage`).
-  - `section` exibindo o mosaico opcional (`m.mosaic.visible`) com categorias carregadas → retorna para a visão direta (`closeSectionMosaic`); em **Filmes** e **Séries** no modo de grade (`m.vodViewMode = "grid"`), `Back` fora do `rail` retorna para a vitrine (`showVodHub`).
+  - `section` em **Filmes** e **Séries** no modo de grade (`m.vodViewMode = "grid"`), `Back` fora do `rail` retorna para a vitrine (`showVodHub`).
   - Qualquer zona fora do menu → move foco para `rail`.
   - No `rail` fora do `Início` (`m.pageId <> "home"`) → limpa `m.stack`, abre `Início` mantendo foco no `rail`.
   - No `rail` em `Início` → exibe diálogo de confirmação *"Sair do HypeTv?"* (`Sair` define `m.top.exitApp = true`; `Ficar` mantém no `rail`).
@@ -255,6 +256,7 @@ sequenceDiagram
   - Pressionar `*` (`options`) sobre um item da fileira `Continuar assistindo` abre confirmação para removê-lo individualmente (`removeContinueItem` em `components/Store.brs`).
   - Quando configurado em `Configurações` (`prefs.startPage <> "home"`), ao concluir o carregamento inicial do `Início` na abertura da lista (`openList(true)`), o app redireciona automaticamente para `Filmes`, `Séries`, `Ao vivo` ou retoma o `Último canal` salvo (`prefs.lastLive`).
   - Fileiras com `ranked = true` usam `CardItem` no modo `rank` (números `rank_1.png`..`rank_10.png`, largura `378×396`); demais usam `poster` (`212×396`) ou `channel` quando `kind = "live"`.
+  - O `backdropGroup` exibe exclusivamente a imagem do destaque (`m.homeData.hero`) enquanto `m.zone = "hero"`. Ao descer para as fileiras (`m.zone = "rows"` ou `lift()` de `homeBody`), a opacidade faz fade-out suave (`backdropFade`, `0.2s`) até `0.0`, deixando o fundo preto sólido (`#0A0A0F`) atrás das fileiras; voltar ao hero restaura `1.0`. Não há troca de imagem por foco de fileira.
   - Se `hero` for `movie`, `Assistir`/`Continuar` inicia reprodução direta; se for `series`, abre a página de detalhes com `m.autoPlay = { first: true }` (`pressHero`).
   - O campo booleano `data.live` controla dinamicamente a presença do item **Ao vivo** no menu lateral (`fillHome`).
 - **Seções Filmes / Séries / Ao vivo (`components/Section.brs`):**
@@ -263,16 +265,13 @@ sequenceDiagram
     2. **Fileira `Top 10 filmes da semana` / `Top 10 séries da semana` (`vodTop10Row`):** carrossel horizontal com os números grandes vazados (`CardItem` modo `rank`), preenchido via `m.homeData.rows` ou fallback em `m.vodHubCache[kind]`.
     3. **Fileira `Filmes novos` / `Séries novas` (`vodNewRow`):** carrossel horizontal de lançamentos/novidades (`CardItem` modo `poster`).
     4. **Bloco `Explorar por categoria` (`vodCatsGrid`):** grade 4×N de `CategoryCard` (`lift` vertical suave em `m.vodHubBody`); escolher uma categoria entra no modo grade (`openVodGrid`), e `Voltar` retorna à vitrine.
-  - **Visão direta em grade e lista vertical EPG (`sectionCats` + `titles` / `liveList`):** ao entrar por uma categoria/atalho em **Filmes**/**Séries**, exibe pílulas (`SeasonItem`) + grade `7` colunas `212×396` (`titles`); em **Ao vivo**, abre diretamente a lista vertical expandida em formato de **Guia EPG** (`liveList` com `LiveEpgItem`, `1668×96`), mostrando logo `60×60`, título do canal, programa atual, barra de progresso coral com `até HH:MM`, bloco `A seguir` à direita e estrela de favorito (`*` ou `Amarelo` para favoritar na hora), carregando EPG sob demanda (`sectionEpgTimer` `0,35 s`, janela de `8` canais visíveis, cache em RAM `m.epgCache` até 120 canais).
+  - **Visão direta em grade e lista vertical EPG (`sectionCats` + `titles` / `liveList`):** ao entrar por uma categoria/atalho em **Filmes**/**Séries**, exibe pílulas (`SeasonItem`, com `80px` de altura total e folga para não cortar a borda de foco) + grade `7` colunas `212×396` (`titles`); em **Ao vivo**, abre diretamente a lista vertical expandida em formato de **Guia EPG** (`liveList` com `LiveEpgItem`, `1668×96`), mostrando logo `60×60`, título do canal, programa atual (sanitizado por `sanitizeEpgText`), barra de progresso coral com `até HH:MM`, bloco `A seguir` à direita e estrela de favorito (`*` ou `Amarelo` para favoritar na hora), carregando EPG sob demanda (`sectionEpgTimer` `0,35 s`, janela de `8` canais visíveis, cache em RAM `m.epgCache` até 120 canais).
   - **Pílulas fixas no Ao vivo (`fillLiveSection`, `liveBucketFor`) e virtuais em VOD:**
     - Em **Ao vivo**, exibe pílulas horizontais com contagem nesta ordem: **`Todos`**, **`Favoritos`**, **`Recentes`** (até **20** canais assistidos nesta sessão em `m.recentLive`, apenas em RAM e limpo em `openList`) e, na sequência, apenas as categorias não vazias mapeadas por nome das pastas do provedor (`Eventos`, `Abertos`, `Esportes`, `Pay-per-view`, `Filmes e séries`, `Notícias`, `Infantil`, `Documentários`, `Variedades`, `Religiosos`, `24 horas`, `4K e H265`, `Adultos`; pastas que não se encaixam ficam apenas em `Todos`). Cada bucket usa cache em RAM `m.sectionAllCache["live|<bucket>"]` (até **800 itens**, ordem inicial **Padrão**).
     - Em **Filmes**/**Séries**, quando existem itens do `kind` atual em `visibleFavorites()`, `"Favoritos"` (`id = "__fav__"`) aparece como primeira pílula carregando diretamente da memória sem chamada HTTP (atualizada também ao voltar de `Detalhe`).
-    - `"Todos"` (`id = "__all__"`) agrega e deduplica até **800 itens** de todas as pastas da seção em paralelo (`secall-`, até 6 requisições simultâneas, reutilizando `m.apiCache`, com cache em RAM `m.sectionAllCache[kind]`) e é exibido por padrão em ordem **A–Z** em **Séries** (`m.sectionSort = "az"`), enquanto **Ao vivo -> Todos** abre em **Padrão** (A-Z disponível no botão de ordenação).
-  - **Seleção inteligente inicial e memória por sessão (`pickInitialSectionCategory`):** prioriza a última categoria aberta na sessão (`m.lastSectionGroup[kind]`, limpa ao trocar de lista ou parental); em **Ao vivo**, sempre abre em **`Todos`** (índice 0) com **`Ordem: Padrão`** (o botão de ordenação alterna para A-Z).
-  - **Troca de categoria (`sectionCats`):** as categorias só mudam ao pressionar `OK`; focar uma pílula não carrega nada (`catSwitchTimer` não é mais iniciado) e `Baixo` apenas move o foco para a lista/grade da categoria atual.
-  - **Ações rápidas no topo (`sectionActions`):**
-    1. **Ordenação local (`Ordem: Padrão` / `Recentes` / `Nota` / `A-Z` em VOD; `Padrão` / `A-Z` em Live):** ordena em memória os itens já carregados via `SortBy` (em **Séries -> Todos** inicia em `A-Z`; em **Ao vivo** inicia em `Padrão`, salvo escolha manual do usuário na sessão via `m.sectionSortManual`).
-    2. **Ver categorias (`openSectionMosaic`, apenas VOD):** em **Filmes**/**Séries**, alterna opcionalmente para o mosaico de pastas (`CategoryCard`); escolher uma pasta no mosaico retorna à visão direta já naquela categoria, e `Back` fecha o mosaico voltando à visão direta. Em **Ao vivo**, esse botão fica oculto.
+    - `"Todos"` (`id = "__all__"`) agrega e deduplica até **800 itens** de todas as pastas da seção em paralelo (`secall-`, até 6 requisições simultâneas, reutilizando `m.apiCache`, com cache em RAM `m.sectionAllCache[kind]`) e é exibido por padrão em ordem **A–Z** em **Séries** (`m.sectionSort = "az"`), enquanto **Ao vivo -> Todos** abre em **Padrão**. Em **Ao vivo**, o número da pílula **`Todos`** é sempre a soma real das categorias (`m.liveAllTotal`), nunca o limite parcial de `800` itens retornado pela paginação de `titulos`; o subtítulo `sectionCaption` abaixo do título da seção mostra apenas o nome do grupo, sem contador (`sectionCaptionText`).
+  - **Seleção inteligente inicial e memória por sessão (`pickInitialSectionCategory`):** prioriza a última categoria aberta na sessão (`m.lastSectionGroup[kind]`, limpa ao trocar de lista ou parental); em **Ao vivo**, sempre abre em **`Todos`** (índice 0) com **`Ordem: Padrão`**.
+  - **Troca de categoria (`sectionCats`):** as categorias só mudam ao pressionar `OK`; focar uma pílula não carrega nada (`catSwitchTimer` não é mais iniciado) e `Baixo` apenas move o foco para a lista/grade da categoria atual. Os antigos botões superiores `Ordem` e `Ver categorias` (`sectionActions` / `mosaic`) foram removidos; a ordenação padrão automática de cada modo (`az` em `Séries -> Todos`, `recent` em `Recentes`, `default` em `Ao vivo` e categorias) segue ativa em `sortedSectionItems`.
   - **Paginação automática (`onTitleFocused` / `onLiveEpgFocused`):** Dispara `askApi("more", ...&de=<s.loaded>)` quando o foco se aproxima do fim carregado (desativada nas pílulas virtuais `Favoritos` e `Todos`). Caso o servidor retorne página vazia (`count = 0`), encerra a paginação definindo `s.total = s.loaded`.
   - Selecionar item `live` abre diretamente o player com zapping; `movie` ou `series` abre a página de detalhes (`openItem`).
 - **Busca (`components/Section.brs`):**
@@ -435,3 +434,11 @@ Todos os dados locais são serializados em JSON dentro de uma única seção: `C
 7. **Orçamento de 16 KB do `roRegistry`:** Embora `saveJson` em `components/Store.brs` agora verifique o retorno de `Write`/`Flush` e execute poda emergencial (`reclaimRegistrySpace`), cadastrar muitas listas simultâneas continua sujeito à cota física de 16 KB da Roku.
 8. **Resolução e compatibilidade:** `manifest` trava `ui_resolutions=fhd` e os layouts em `MainScene.xml` e renderers usam coordenadas absolutas para 1920×1080 (o plano de vídeo ainda decodifica 4K/HDR normalmente). Não há suporte a Deep Linking nem `rsg_version`/`bs_const`.
 9. **Retry automático de catálogo vs. autenticação:** Chamadas `GET` de catálogo (`home`, `section`, `titles`, `more`, `search`, `detail`) já executam até **2 retentativas automáticas** (`1,0 s` e `2,5 s` via `apiRetryTimer`) para erros transitórios (`status = 0` ou `>= 500`), enquanto falhas de autenticação de lista/conta exigem ação manual (`retryFailed` ou novo código). Para o roadmap completo de evolução, consulte [PLANO_MELHORIAS.md](PLANO_MELHORIAS.md).
+
+---
+
+## 9. Histórico de Alterações
+
+| Data | Versão do App | Resumo |
+|---|---|---|
+| 2026-12-08 | `3.2.0` (`manifest`) | Correção da borda da pílula de temporada em `Detail` (`seasons` com `rowItemSize` `[[220,88]]` e `clippingRect`, deixando `6px` acima e abaixo do anel; `episodes` reposicionado em `layoutDetail()`); restauração do `backdropGroup` original (`[576,0]`, `1344×756`, `loadWidth/loadHeight` iguais, `hero_fade.png`) com exibição restrita ao hero do `Início`, fade-out em `rows` e manutenção em `Detail` — remoção de `backdropNext`, `backdropCrossfade` e `backdropDebounceTimer`; remoção do contador de canais no subtítulo de **Ao vivo** (`sectionCaptionText`) e garantia de que a pílula `Todos` use sempre a soma das categorias (`m.liveAllTotal`). |

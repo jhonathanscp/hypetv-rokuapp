@@ -357,6 +357,24 @@ function isValidUtf8Bytes(ba as object) as boolean
     return true
 end function
 
+function sanitizeUiText(raw as string) as string
+    if raw = "" then return ""
+    s = raw.Replace(Chr(8226), " - ").Replace(Chr(8212), " - ").Replace(Chr(8211), " - ").Replace(Chr(8722), " - ")
+    s = s.Replace(Chr(8230), "...").Replace(Chr(8220), Chr(34)).Replace(Chr(8221), Chr(34)).Replace(Chr(8216), "'").Replace(Chr(8217), "'").Replace(Chr(160), " ")
+    out = ""
+    for i = 1 to Len(s)
+        ch = Mid(s, i, 1)
+        code = Asc(ch)
+        if (code >= 32 and code <= 126) or (code >= 160 and code <= 255 and code <> 173)
+            out = out + ch
+        end if
+    end for
+    while Instr(1, out, "  ") > 0
+        out = out.Replace("  ", " ")
+    end while
+    return out.Trim()
+end function
+
 function decodeXtreamText(raw as dynamic) as string
     s = text(raw).Trim()
     if s = "" then return ""
@@ -368,11 +386,11 @@ function decodeXtreamText(raw as dynamic) as string
             if ba.Count() > 0 and isValidUtf8Bytes(ba)
                 decoded = ba.ToAsciiString()
                 decoded = decoded.Replace(Chr(13), " ").Replace(Chr(10), " ").Trim()
-                if decoded <> "" then return decoded
+                if decoded <> "" then return sanitizeUiText(decoded)
             end if
         end if
     end if
-    return s
+    return sanitizeUiText(s)
 end function
 
 function formatEpochDate(epochVal as dynamic) as string

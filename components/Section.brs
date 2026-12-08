@@ -3,7 +3,7 @@
 ' a keyboard on the left, the results (busca) on the right as you type.
 
 sub setupSection()
-    for each id in ["sectionTitle", "sectionCaption", "sectionActions", "sectionCats", "mosaic", "titles", "liveList", "vodHub", "vodHubBody", "vodHubTitle", "vodHubCaption", "vodHubPills", "vodTop10Group", "vodTop10Title", "vodTop10Sub", "vodTop10Row", "vodNewGroup", "vodNewTitle", "vodNewSub", "vodNewRow", "vodCatsGroup", "vodCatsTitle", "vodCatsSub", "vodCatsGrid", "catSwitchTimer", "sectionEpgTimer", "query", "keys", "keyActions", "resultsTitle", "searchFilters", "results", "recentBox"]
+    for each id in ["sectionTitle", "sectionCaption", "sectionCats", "titles", "liveList", "vodHub", "vodHubBody", "vodHubTitle", "vodHubCaption", "vodHubPills", "vodTop10Group", "vodTop10Title", "vodTop10Sub", "vodTop10Row", "vodNewGroup", "vodNewTitle", "vodNewSub", "vodNewRow", "vodCatsGroup", "vodCatsTitle", "vodCatsSub", "vodCatsGrid", "catSwitchTimer", "sectionEpgTimer", "query", "keys", "keyActions", "resultsTitle", "searchFilters", "results", "recentBox"]
         m[id] = m.top.findNode(id)
     end for
     m.sectionTitle.font = brandFont(52, "b")
@@ -16,7 +16,6 @@ sub setupSection()
     m.vodNewSub.font = brandFont(22, "r")
     m.vodCatsTitle.font = brandFont(32, "b")
     m.vodCatsSub.font = brandFont(22, "r")
-    m.mosaic.observeField("itemSelected", "onMosaic")
     m.titles.observeField("itemSelected", "onTitle")
     m.titles.observeField("itemFocused", "onTitleFocused")
     m.liveList.observeField("itemSelected", "onLiveEpgSelected")
@@ -36,7 +35,6 @@ sub setupSection()
     m.sectionCatsReady = false
     m.sectionSort = "default"
     m.sectionSortManual = false
-    m.sectionActionIndex = 0
     m.lastSectionGroup = {}
     m.sectionAllCache = {}
     m.sectionAllSession = 0
@@ -83,6 +81,7 @@ sub setupSection()
     m.recentSearches = []
     m.recentLive = []
     m.liveRawGroupIds = []
+    m.liveAllTotal = 0
     m.recentIndex = 0
     m.typing = m.top.findNode("typing")
     m.typing.observeField("fire", "runSearch")
@@ -182,6 +181,10 @@ sub refreshLivePillCounts()
     if m.kind <> "live" or m.sectionGroups = invalid then return
     if m.sectionCats = invalid or m.sectionCats.content = invalid or m.sectionCats.content.getChildCount() = 0 then return
     catRow = m.sectionCats.content.getChild(0)
+    if m.sectionGroups.Count() > 0 and m.sectionGroups[0].isAll = true
+        m.sectionGroups[0].count = m.liveAllTotal
+        if catRow.getChildCount() > 0 then catRow.getChild(0).title = m.sectionGroups[0].name + "  " + thousands(Int(m.liveAllTotal))
+    end if
     favCnt = visibleFavoritesForKind("live").Count()
     recCnt = 0
     if m.recentLive <> invalid then recCnt = m.recentLive.Count()
@@ -223,25 +226,6 @@ function pickInitialSectionCategory(kind as string, groups as object) as integer
     return 0
 end function
 
-function sectionSortOptions(kind as string) as object
-    if kind = "live"
-        return [{ id: "default", label: "Ordem: Padrão" }, { id: "az", label: "Ordem: A-Z" }]
-    end if
-    return [
-        { id: "default", label: "Ordem: Padrão" },
-        { id: "recent", label: "Ordem: Recentes" },
-        { id: "rating", label: "Ordem: Nota" },
-        { id: "az", label: "Ordem: A-Z" }
-    ]
-end function
-
-function sectionSortLabel() as string
-    for each opt in sectionSortOptions(m.kind)
-        if opt.id = m.sectionSort then return opt.label
-    end for
-    return "Ordem: Padrão"
-end function
-
 function sortedSectionItems(rawItems as object, sortMode as string) as object
     if rawItems = invalid or sortMode = "default" or rawItems.Count() < 2 then return rawItems
     wrapped = []
@@ -265,50 +249,6 @@ function sortedSectionItems(rawItems as object, sortMode as string) as object
     end for
     return out
 end function
-
-sub paintSectionActions()
-    if m.sectionActions = invalid then return
-    if m.mosaic.visible or m.sectionGroups = invalid or m.sectionGroups.Count() = 0
-        m.sectionActions.visible = false
-        return
-    end if
-    m.sectionActions.visible = true
-    clearChildren(m.sectionActions)
-    if m.kind = "live"
-        specs = [{ label: sectionSortLabel() }]
-    else
-        specs = [{ label: sectionSortLabel() }, { label: "Ver categorias" }]
-    end if
-    x = 0
-    for i = 0 to specs.Count() - 1
-        focused = m.zone = "sectionActions" and m.sectionActionIndex = i
-        g = m.sectionActions.createChild("Group")
-        g.translation = [x, 0]
-        ring = g.createChild("Poster")
-        ring.uri = "pkg:/images/ring_pill_sm.9.png"
-        ring.translation = [-7, -7]
-        ring.height = 70
-        ring.visible = focused
-        bg = g.createChild("Poster")
-        bg.uri = "pkg:/images/pill_glass_sm.9.png"
-        bg.height = 56
-        lbl = g.createChild("Label")
-        lbl.font = brandFont(22, "b")
-        lbl.color = "0xEDEDF0FF"
-        lbl.text = specs[i].label
-        lbl.translation = [26, 0]
-        lbl.height = 56
-        lbl.vertAlign = "center"
-        w = Int(lbl.boundingRect().width + 52)
-        if w < 170 then w = 170
-        bg.width = w
-        lbl.width = w - 52
-        ring.width = w + 14
-        x = x + w + 16
-    end for
-    totalW = x - 16
-    m.sectionActions.translation = [1824 - totalW, 130]
-end sub
 
 function isVodKind(kind as string) as boolean
     return kind = "movie" or kind = "series"
@@ -344,18 +284,15 @@ sub showSection(kind as string)
     m.sectionCaption.text = ""
     m.sectionSort = "default"
     m.sectionSortManual = false
-    m.sectionActionIndex = 0
     cancelSectionAllFetch()
     cancelVodHubFill()
     if m.sectionEpgTimer <> invalid then m.sectionEpgTimer.control = "stop"
     m.sectionGroups = []
+    m.liveAllTotal = 0
     m.sectionCatIndex = -1
     m.pendingCatIndex = -1
     m.sectionCatsReady = false
-    m.mosaic.visible = false
-    m.mosaic.content = invalid
     m.sectionCats.content = invalid
-    m.sectionActions.visible = false
     m.liveList.content = invalid
     m.liveListNodeById = {}
     m.titles.content = invalid
@@ -423,6 +360,12 @@ function counted(n as dynamic, kind as string) as string
     return thousands(Int(count)) + " " + many
 end function
 
+' In Ao vivo the category pills already carry the counts; the subtitle only names the current group.
+function sectionCaptionText(name as string, n as dynamic) as string
+    if m.kind = "live" then return name
+    return name + "  ·  " + counted(n, m.kind)
+end function
+
 ' 18240 → "18.240".
 function thousands(n as integer) as string
     s = n.ToStr()
@@ -469,10 +412,8 @@ sub fillSection(data as object)
     if allIdx >= 0 then groupsList[allIdx].count = total
     if groupsList.Count() = 0
         m.sectionCats.visible = false
-        m.sectionActions.visible = false
         m.titles.visible = false
         m.liveList.visible = false
-        m.mosaic.visible = false
         m.vodHub.visible = false
         say("Essa lista não tem nada aqui.")
         return
@@ -480,7 +421,6 @@ sub fillSection(data as object)
     word = " categorias"
     if m.kind = "live" then word = " pastas"
     m.mosaicCaption = n.ToStr() + word + "  ·  " + counted(total, m.kind)
-    m.mosaic.content = mosaicRoot
     m.sectionGroups = groupsList
 
     catsRoot = CreateObject("roSGNode", "ContentNode")
@@ -518,11 +458,9 @@ sub fillSection(data as object)
     m.sectionCats.content = catsRoot
     m.sectionCats.jumpToRowItem = [0, initialIdx]
     m.sectionCatsReady = true
-    m.mosaic.visible = false
     m.vodHub.visible = false
     m.liveList.visible = (m.kind = "live")
     m.titles.visible = (m.kind <> "live")
-    paintSectionActions()
     selectSectionCategory(initialIdx, m.zone <> "rail")
 end sub
 
@@ -530,10 +468,8 @@ sub fillLiveSection(data as object)
     rawGroups = arrayOf(data.groups)
     if rawGroups.Count() = 0
         m.sectionCats.visible = false
-        m.sectionActions.visible = false
         m.titles.visible = false
         m.liveList.visible = false
-        m.mosaic.visible = false
         m.vodHub.visible = false
         say("Essa lista não tem nada aqui.")
         return
@@ -560,11 +496,14 @@ sub fillLiveSection(data as object)
         end if
     end for
     m.liveRawGroupIds = allRawIds
+    ' Todos aggregates every raw group (including folders without a category pill), so its count is the
+    ' sum of all groups - never the 800-item page limit of titulos.
+    m.liveAllTotal = total
 
     if m.recentLive = invalid then m.recentLive = []
     favs = visibleFavoritesForKind("live")
     groupsList = [
-        { id: "__all__", name: "Todos", count: total, isFav: false, isAll: true, isRecent: false, isBucket: false, mosaicIdx: -1 },
+        { id: "__all__", name: "Todos", count: m.liveAllTotal, isFav: false, isAll: true, isRecent: false, isBucket: false, mosaicIdx: -1 },
         { id: "__fav__", name: "Favoritos", count: favs.Count(), isFav: true, isAll: false, isRecent: false, isBucket: false, mosaicIdx: -1 },
         { id: "__recent__", name: "Recentes", count: m.recentLive.Count(), isFav: false, isAll: false, isRecent: true, isBucket: false, mosaicIdx: -1 }
     ]
@@ -575,7 +514,6 @@ sub fillLiveSection(data as object)
     end for
 
     m.mosaicCaption = counted(total, "live")
-    m.mosaic.content = invalid
     m.sectionGroups = groupsList
 
     catsRoot = CreateObject("roSGNode", "ContentNode")
@@ -587,7 +525,6 @@ sub fillLiveSection(data as object)
     end for
 
     initialIdx = 0
-    m.sectionActionIndex = 0
     m.sectionCatsReady = false
     m.sectionTitle.visible = true
     m.sectionCaption.visible = true
@@ -595,11 +532,9 @@ sub fillLiveSection(data as object)
     m.sectionCats.content = catsRoot
     m.sectionCats.jumpToRowItem = [0, initialIdx]
     m.sectionCatsReady = true
-    m.mosaic.visible = false
     m.vodHub.visible = false
     m.liveList.visible = true
     m.titles.visible = false
-    paintSectionActions()
     selectSectionCategory(initialIdx, m.zone <> "rail")
 end sub
 
@@ -899,11 +834,9 @@ sub showVodHub()
     say("")
     m.sectionTitle.visible = false
     m.sectionCaption.visible = false
-    m.sectionActions.visible = false
     m.sectionCats.visible = false
     m.titles.visible = false
     m.liveList.visible = false
-    m.mosaic.visible = false
     m.vodHub.visible = true
     m.vodHubBody.translation = [0, 0]
     m.lift = 0
@@ -923,7 +856,6 @@ sub openVodGrid(targetGroupId as string, forcedSort = "" as string)
     m.vodHubBody.translation = [0, 0]
     m.lift = 0
     m.topFade.visible = false
-    m.mosaic.visible = false
     m.liveList.visible = false
     m.sectionTitle.visible = true
     m.sectionCaption.visible = true
@@ -945,7 +877,6 @@ sub openVodGrid(targetGroupId as string, forcedSort = "" as string)
     m.sectionCatsReady = false
     m.sectionCats.jumpToRowItem = [0, targetIdx]
     m.sectionCatsReady = true
-    paintSectionActions()
     selectSectionCategory(targetIdx, true)
 end sub
 
@@ -987,7 +918,7 @@ sub onSectionCatFocused()
 end sub
 
 sub onCatSwitchFire()
-    if m.page <> "section" or m.mosaic.visible then return
+    if m.page <> "section" then return
     if m.pendingCatIndex >= 0 and m.pendingCatIndex < m.sectionGroups.Count() and m.pendingCatIndex <> m.sectionCatIndex
         selectSectionCategory(m.pendingCatIndex, false)
     end if
@@ -1023,7 +954,6 @@ sub selectSectionCategory(idx as integer, moveFocusToTitles as boolean)
         else
             m.sectionSort = "default"
         end if
-        paintSectionActions()
     end if
     if m.sectionCats.content <> invalid and m.sectionCats.content.getChildCount() > 0
         catRow = m.sectionCats.content.getChild(0)
@@ -1043,7 +973,7 @@ sub selectSectionCategory(idx as integer, moveFocusToTitles as boolean)
         end for
         m.titlesState = { group: g.id, name: g.name, isFav: true, isRecent: false, isAll: false, loaded: favRaw.Count(), total: favRaw.Count(), loading: false, mosaicIndex: -1, rawItems: favRaw }
         renderTitlesGrid(false)
-        m.sectionCaption.text = g.name + "  ·  " + counted(favRaw.Count(), m.kind)
+        m.sectionCaption.text = sectionCaptionText(g.name, favRaw.Count())
         if favRaw.Count() = 0
             say("Nenhum favorito aqui ainda.")
         else if moveFocusToTitles
@@ -1065,7 +995,7 @@ sub selectSectionCategory(idx as integer, moveFocusToTitles as boolean)
         end if
         m.titlesState = { group: g.id, name: g.name, isFav: false, isRecent: true, isAll: false, loaded: recRaw.Count(), total: recRaw.Count(), loading: false, mosaicIndex: -1, rawItems: recRaw }
         renderTitlesGrid(false)
-        m.sectionCaption.text = g.name + "  ·  " + counted(recRaw.Count(), m.kind)
+        m.sectionCaption.text = sectionCaptionText(g.name, recRaw.Count())
         if recRaw.Count() = 0
             say("Nenhum canal assistido nesta sessão.")
         else if moveFocusToTitles
@@ -1086,7 +1016,7 @@ sub selectSectionCategory(idx as integer, moveFocusToTitles as boolean)
             showLoading(false)
             m.titlesState = { group: g.id, name: g.name, isFav: false, isRecent: false, isAll: true, bucketId: g.id, loaded: cachedAll.Count(), total: cachedAll.Count(), loading: false, mosaicIndex: -1, rawItems: cachedAll }
             renderTitlesGrid(false)
-            m.sectionCaption.text = g.name + "  ·  " + counted(cachedAll.Count(), m.kind)
+            m.sectionCaption.text = sectionCaptionText(g.name, cachedAll.Count())
             if cachedAll.Count() = 0
                 if m.kind = "live" then say("Nenhum canal encontrado.") else say("Nenhuma série encontrada.")
             else if moveFocusToTitles
@@ -1252,7 +1182,7 @@ sub finishSectionAllFetch()
     m.titlesState.total = m.sectionAllItems.Count()
     m.titlesState.loading = false
     renderTitlesGrid(false)
-    m.sectionCaption.text = m.sectionAllName + "  ·  " + counted(m.sectionAllItems.Count(), m.kind)
+    m.sectionCaption.text = sectionCaptionText(m.sectionAllName, m.sectionAllItems.Count())
     if m.sectionAllItems.Count() = 0
         if m.kind = "live" then say("Nenhum canal encontrado.") else say("Nenhuma série encontrada.")
     else
@@ -1395,7 +1325,7 @@ sub refreshSectionFavorites()
     m.titlesState.loaded = favRaw.Count()
     m.titlesState.total = favRaw.Count()
     renderTitlesGrid(false)
-    m.sectionCaption.text = m.titlesState.name + "  ·  " + counted(favRaw.Count(), m.kind)
+    m.sectionCaption.text = sectionCaptionText(m.titlesState.name, favRaw.Count())
     if favRaw.Count() = 0 then say("Nenhum favorito aqui ainda.") else say("")
 end sub
 
@@ -1429,31 +1359,6 @@ sub renderTitlesGrid(preserveFocus as boolean)
         grid.jumpToItem = 0
     end if
     if m.kind = "live" then scheduleSectionEpgFetch()
-end sub
-
-sub onMosaic()
-    node = m.mosaic.content.getChild(m.mosaic.itemSelected)
-    if node = invalid then return
-    targetIdx = -1
-    if m.sectionGroups <> invalid
-        for i = 0 to m.sectionGroups.Count() - 1
-            if not m.sectionGroups[i].isFav and not m.sectionGroups[i].isAll and m.sectionGroups[i].id = node.groupId
-                targetIdx = i
-                exit for
-            end if
-        end for
-    end if
-    m.mosaic.visible = false
-    m.sectionCats.visible = true
-    m.liveList.visible = (m.kind = "live")
-    m.titles.visible = (m.kind <> "live")
-    paintSectionActions()
-    if targetIdx >= 0
-        m.sectionCatsReady = false
-        m.sectionCats.jumpToRowItem = [0, targetIdx]
-        m.sectionCatsReady = true
-        selectSectionCategory(targetIdx, true)
-    end if
 end sub
 
 sub fillTitles(data as object, more as boolean)
@@ -1492,7 +1397,7 @@ sub fillTitles(data as object, more as boolean)
     else
         renderTitlesGrid(more)
     end if
-    m.sectionCaption.text = s.name + "  ·  " + counted(s.total, m.kind)
+    m.sectionCaption.text = sectionCaptionText(s.name, s.total)
     if s.total = 0 then say("Nada nessa categoria.") else say("")
 end sub
 
@@ -1526,42 +1431,6 @@ sub onTitleFocused()
     s.loading = true
     m.titlesState = s
     askApi("more", "titulos?kind=" + m.kind + "&grupo=" + esc(s.group) + "&de=" + s.loaded.ToStr())
-end sub
-
-sub openSectionMosaic()
-    m.catSwitchTimer.control = "stop"
-    if m.sectionEpgTimer <> invalid then m.sectionEpgTimer.control = "stop"
-    cancelSectionAllFetch()
-    m.sectionCats.visible = false
-    m.sectionActions.visible = false
-    m.titles.visible = false
-    m.liveList.visible = false
-    m.mosaic.visible = true
-    m.sectionTitle.text = sectionName(m.kind)
-    m.sectionCaption.text = m.mosaicCaption
-    say("")
-    showLoading(false)
-    if m.titlesState <> invalid and m.titlesState.mosaicIndex <> invalid and m.titlesState.mosaicIndex >= 0
-        m.mosaic.jumpToItem = m.titlesState.mosaicIndex
-    end if
-    focusZone("mosaic")
-end sub
-
-sub closeSectionMosaic()
-    m.mosaic.visible = false
-    m.sectionCats.visible = true
-    m.liveList.visible = (m.kind = "live")
-    m.titles.visible = (m.kind <> "live")
-    paintSectionActions()
-    if m.titlesState <> invalid
-        m.sectionCaption.text = m.titlesState.name + "  ·  " + counted(m.titlesState.total, m.kind)
-    end if
-    grid = activeSectionGrid()
-    if grid.content <> invalid and grid.content.getChildCount() > 0
-        focusZone(activeSectionGridZone())
-    else
-        focusZone("sectionCats")
-    end if
 end sub
 
 function sectionKey(key as string) as boolean
@@ -1604,7 +1473,6 @@ function sectionKey(key as string) as boolean
                     m.sectionCaption.visible = true
                     m.sectionCaption.text = "Favoritos  ·  " + counted(0, m.kind)
                     m.sectionCats.visible = true
-                    m.sectionActions.visible = false
                     m.titles.visible = true
                     m.titles.content = invalid
                     say("Nenhum favorito aqui ainda.")
@@ -1668,54 +1536,8 @@ function sectionKey(key as string) as boolean
         end if
         return false
     end if
-    if z = "sectionActions"
-        if key = "left"
-            if m.sectionActionIndex > 0
-                m.sectionActionIndex = 0
-                paintSectionActions()
-            else if m.sectionCats.visible
-                focusZone("sectionCats")
-            else
-                focusZone("rail")
-            end if
-        else if key = "right"
-            if m.kind <> "live" and m.sectionActionIndex = 0
-                m.sectionActionIndex = 1
-                paintSectionActions()
-            end if
-        else if key = "down"
-            if m.sectionCats.visible
-                focusZone("sectionCats")
-            else if grid.visible and grid.content <> invalid and grid.content.getChildCount() > 0
-                focusZone(activeSectionGridZone())
-            end if
-        else if key = "OK"
-            if m.sectionActionIndex = 0
-                opts = sectionSortOptions(m.kind)
-                curIdx = 0
-                for i = 0 to opts.Count() - 1
-                    if opts[i].id = m.sectionSort
-                        curIdx = i
-                        exit for
-                    end if
-                end for
-                m.sectionSort = opts[(curIdx + 1) mod opts.Count()].id
-                m.sectionSortManual = true
-                paintSectionActions()
-                renderTitlesGrid(false)
-            else if m.kind <> "live"
-                openSectionMosaic()
-            end if
-        end if
-        return true
-    end if
     if z = "sectionCats"
-        if key = "up"
-            if m.sectionActions.visible
-                focusZone("sectionActions")
-                return true
-            end if
-        else if key = "down"
+        if key = "down"
             m.catSwitchTimer.control = "stop"
             if grid.content <> invalid and grid.content.getChildCount() > 0 then focusZone(activeSectionGridZone())
             return true
@@ -1762,10 +1584,6 @@ function sectionKey(key as string) as boolean
             return true
         end if
         return false
-    end if
-    if z = "mosaic" and key = "left"
-        focusZone("rail")
-        return true
     end if
     return false
 end function

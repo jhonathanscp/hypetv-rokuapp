@@ -1,5 +1,5 @@
 sub init()
-    for each id in ["rank", "frame", "card", "fallback", "picture", "track", "fill", "corners", "ring", "name", "star", "meta"]
+    for each id in ["rank", "frame", "coverMask", "card", "fallback", "picture", "track", "fill", "corners", "ring", "name", "star", "meta"]
         m[id] = m.top.findNode(id)
     end for
     m.name.font = brandFont(24, "b")
@@ -40,6 +40,9 @@ sub applyPictureLoadBounds()
 end sub
 
 sub show()
+    m.ring.visible = false
+    m.focused = false
+    m.name.color = "0xC8C8D0FF"
     c = m.top.itemContent
     if c = invalid then return
     m.mode = textOf(c, "mode")
@@ -58,6 +61,7 @@ sub show()
     layout()
     ' The picture last, at the size it's drawn: a Roku keeps every pixel it decodes.
     m.picture.uri = c.HDPosterUrl
+    focus()
 end sub
 
 sub layout()
@@ -86,6 +90,11 @@ sub layout()
         ph = Int(pw * 3 / 2)
     end if
     m.frame.translation = [left, 0]
+    maskUri = "pkg:/images/mask_poster.png"
+    if m.mode = "wide" or m.mode = "channel" then maskUri = "pkg:/images/mask_wide.png"
+    if m.coverMask.maskUri <> maskUri then m.coverMask.maskUri = maskUri
+    ' The mask is scaled to the cover's drawn size, so one asset serves every card width.
+    m.coverMask.maskSize = [pw, ph]
     m.card.width = pw
     m.card.height = ph
     m.corners.width = pw
@@ -139,7 +148,7 @@ sub layout()
 end sub
 
 sub focus()
-    inGrid = m.top.gridHasFocus and (m.top.itemHasFocus or m.top.focusPercent > 0.5)
+    inGrid = (m.top.itemHasFocus and m.top.gridHasFocus)
     inRow = m.top.rowListHasFocus and m.top.rowHasFocus and m.top.focusPercent > 0.5
     focused = inGrid or inRow
     if focused = m.focused then return

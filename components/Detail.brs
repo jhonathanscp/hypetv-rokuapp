@@ -166,9 +166,10 @@ sub layoutDetail()
     y = y + 18
     m.detailButtons.translation = [168, y]
     seasonsY = y + 76 + 56
+    seasonsH = 88 ' keep in sync with the `seasons` RowList itemSize height in MainScene.xml
     m.seasons.translation = [168, seasonsY]
-    m.episodes.translation = [168, seasonsY + 60 + 36]
-    bottom = seasonsY + 60 + 36 + 300
+    m.episodes.translation = [168, seasonsY + seasonsH + 36]
+    bottom = seasonsY + seasonsH + 36 + 300
     m.seasonsLift = 0
     if bottom > 1050 then m.seasonsLift = bottom - 1050
 end sub

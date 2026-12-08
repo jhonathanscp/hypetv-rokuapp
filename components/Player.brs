@@ -800,19 +800,19 @@ end function
 sub paintBar()
     if m.item = invalid or m.item.kind = "live" then return
     d = m.video.duration
-    now = m.video.position
-    if m.seekTarget <> invalid then now = m.seekTarget
-    if not m.started and m.item.start <> invalid and m.item.start > now then now = m.item.start
+    posNow = m.video.position
+    if m.seekTarget <> invalid then posNow = m.seekTarget
+    if not m.started and m.item.start <> invalid and m.item.start > posNow then posNow = m.item.start
     f = 0
-    if d > 0 then f = now / d
+    if d > 0 then f = posNow / d
     if f > 1 then f = 1
     if f < 0 then f = 0
     m.seekFill.width = Int(1728 * f)
     m.seekThumb.translation = [96 + Int(1728 * f) - 14, 896]
-    m.timeNow.text = clockOf(now)
+    m.timeNow.text = clockOf(posNow)
     if d > 0
         endText = clockOf(d)
-        endsAt = endClockOf(d - now)
+        endsAt = endClockOf(d - posNow)
         if endsAt <> "" then endText = endText + "  ·  Termina às " + endsAt
         m.timeEnd.text = endText
     else
@@ -2048,8 +2048,8 @@ end sub
 sub savePosition()
     if m.item = invalid or m.item.kind = "live" or not m.started or m.finishedHandled then return
     d = m.video.duration
-    now = m.video.position
-    if d > 0 and now > 0 then rememberPlay(m.item, now, d)
+    posNow = m.video.position
+    if d > 0 and posNow > 0 then rememberPlay(m.item, posNow, d)
 end sub
 
 sub closePlayer()
