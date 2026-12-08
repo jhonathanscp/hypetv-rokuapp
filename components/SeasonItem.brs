@@ -3,20 +3,30 @@ sub init()
     m.bg = m.top.findNode("bg")
     m.name = m.top.findNode("name")
     m.name.font = brandFont(24, "b")
+    m.name.maxLines = 1
+    m.boundCurrent = invalid
+    m.ringShown = false
+    m.laidW = -1
+    m.laidH = -1
 end sub
 
 sub show()
     m.ring.visible = false
+    m.ringShown = false
     c = m.top.itemContent
     if c = invalid then return
-    m.name.text = c.title
+    if m.name.text <> c.title then m.name.text = c.title
     current = c.hasField("current") and c.getField("current") = true
-    if current
-        m.bg.uri = "pkg:/images/pill_sm.9.png"
-        m.name.color = "0x0A0A0FFF"
-    else
-        m.bg.uri = "pkg:/images/pill_glass_sm.9.png"
-        m.name.color = "0xEDEDF0FF"
+    ' The pill's picture and ink follow `current` only: a recycled pill in the same state keeps both.
+    if current <> m.boundCurrent
+        m.boundCurrent = current
+        if current
+            if m.bg.uri <> "pkg:/images/pill_sm.9.png" then m.bg.uri = "pkg:/images/pill_sm.9.png"
+            m.name.color = "0x0A0A0FFF"
+        else
+            if m.bg.uri <> "pkg:/images/pill_glass_sm.9.png" then m.bg.uri = "pkg:/images/pill_glass_sm.9.png"
+            m.name.color = "0xEDEDF0FF"
+        end if
     end if
     focus()
 end sub
@@ -25,6 +35,9 @@ sub layout()
     w = m.top.width
     h = m.top.height
     if w <= 0 or h <= 0 then return
+    if w = m.laidW and h = m.laidH then return
+    m.laidW = w
+    m.laidH = h
     if h >= 72
         padX = 9
         pillH = 58
@@ -35,7 +48,6 @@ sub layout()
         m.name.translation = [padX + 16, padY]
         m.name.width = w - (padX + 16) * 2
         m.name.height = pillH
-        m.name.maxLines = 1
         m.ring.translation = [0, padY - 9]
         m.ring.width = w
         m.ring.height = pillH + 18
@@ -46,7 +58,6 @@ sub layout()
         m.name.translation = [16, 0]
         m.name.width = w - 32
         m.name.height = h
-        m.name.maxLines = 1
         m.ring.translation = [-9, -9]
         m.ring.width = w + 18
         m.ring.height = h + 18
@@ -54,5 +65,8 @@ sub layout()
 end sub
 
 sub focus()
-    m.ring.visible = m.top.focusPercent > 0.5 and m.top.rowListHasFocus and m.top.rowHasFocus
+    ringVis = m.top.focusPercent > 0.5 and m.top.rowListHasFocus and m.top.rowHasFocus
+    if ringVis = m.ringShown then return
+    m.ringShown = ringVis
+    m.ring.visible = ringVis
 end sub

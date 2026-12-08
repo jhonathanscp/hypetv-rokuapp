@@ -1,6 +1,26 @@
 ' The pieces the pages share: pill buttons, the facts under a title, a title with its one italic word, the system's
 ' dialogs, and small helpers for the server's JSON.
 
+' ---- Palette ---------------------------------------------------------------------------------------------------
+' The app's colors in one place (0xRRGGBBAA): assign the result to .color/.blendColor; never compare a node's
+' .color read-back (an roInt) against these strings.
+function hypColor(name as string) as string
+    if name = "bg" then return "0x0A0A0FFF"
+    if name = "text" then return "0xEDEDF0FF"
+    if name = "muted" then return "0xC8C8D0FF"
+    if name = "faint" then return "0x9A9AA6FF"
+    if name = "accent" then return "0xFF7F5CFF"
+    if name = "error" then return "0xFF8A8EFF"
+    if name = "sep" then return "0x5C5C66FF"
+    return "0xEDEDF0FF"
+end function
+
+' Label color paired with a focused pill: dark text on the white pill, light text otherwise.
+function hypFocusLabelColor(focused as boolean) as string
+    if focused then return hypColor("bg")
+    return hypColor("text")
+end function
+
 ' ---- Buttons ---------------------------------------------------------------------------------------------------
 
 ' A pill button at `x` (76 px tall): white for the action, glass for the rest, an icon and its label; sized to the
@@ -21,7 +41,7 @@ function makeButton(parent as object, x as integer, label as string, icon as str
     l.text = label
     l.height = 76
     l.vertAlign = "center"
-    if primary then l.color = "0x0A0A0FFF" else l.color = "0xEDEDF0FF"
+    if primary then l.color = hypColor("bg") else l.color = hypColor("text")
     textX = 40
     if icon <> ""
         ic = g.createChild("Poster")
@@ -29,7 +49,7 @@ function makeButton(parent as object, x as integer, label as string, icon as str
         ic.translation = [32, 22]
         ic.width = 32
         ic.height = 32
-        if primary then ic.blendColor = "0x0A0A0FFF" else ic.blendColor = "0xEDEDF0FF"
+        if primary then ic.blendColor = hypColor("bg") else ic.blendColor = hypColor("text")
         textX = 80
     end if
     l.translation = [textX, 0]
@@ -82,7 +102,7 @@ sub makeFacts(parent as object, year as string, rating as string, duration as st
         if i > 0
             dot = parent.createChild("Poster")
             dot.uri = "pkg:/images/sep.png"
-            dot.blendColor = "0x5C5C66FF"
+            dot.blendColor = hypColor("sep")
             dot.width = 6
             dot.height = 6
             dot.translation = [x + 14, 17]
@@ -91,7 +111,7 @@ sub makeFacts(parent as object, year as string, rating as string, duration as st
         if p.star = true
             st = parent.createChild("Poster")
             st.uri = "pkg:/images/icon_star.png"
-            st.blendColor = "0xFF7F5CFF"
+            st.blendColor = hypColor("accent")
             st.width = 24
             st.height = 24
             st.translation = [x, 8]
@@ -104,10 +124,10 @@ sub makeFacts(parent as object, year as string, rating as string, duration as st
         l.vertAlign = "center"
         if p.star = true
             l.font = brandFont(26, "b")
-            l.color = "0xEDEDF0FF"
+            l.color = hypColor("text")
         else
             l.font = brandFont(26, "r")
-            l.color = "0xC8C8D0FF"
+            l.color = hypColor("muted")
         end if
         w = l.boundingRect().width
         if x + w > 1500
@@ -123,11 +143,11 @@ sub accentTitle(parent as object, plain as string, accent as string, size as int
     clearChildren(parent)
     a = parent.createChild("Label")
     a.font = brandFont(size, "b")
-    a.color = "0xEDEDF0FF"
+    a.color = hypColor("text")
     a.text = plain
     b = parent.createChild("Label")
     b.font = brandFont(Int(size * 1.04), "serif")
-    b.color = "0xEDEDF0FF"
+    b.color = hypColor("text")
     b.text = accent
     if breakLine
         b.translation = [0, Int(size * 1.02)]
@@ -201,13 +221,6 @@ function score(rating as dynamic) as string
     if v <= 0 then return ""
     n = Int(v * 10 + 0.5)
     return (n \ 10).ToStr() + "," + (n mod 10).ToStr()
-end function
-
-function kindName(kind as string) as string
-    if kind = "movie" then return "Filme"
-    if kind = "series" then return "Série"
-    if kind = "live" then return "Ao vivo"
-    return ""
 end function
 
 ' A picture from the server: "api/img?u=…" put after the server, TMDB's and other full addresses as they are.
@@ -295,16 +308,6 @@ function deviceVideoCaps() as object
 end function
 
 ' ---- Xtream helpers & formatting --------------------------------------------------------------------------------
-
-function isStandardXtreamList(l as dynamic) as boolean
-    if l = invalid then return false
-    srv = text(l.servidor)
-    usr = text(l.usuario)
-    pwd = text(l.senha)
-    if srv = "" or usr = "" or usr = "-" or pwd = "" or pwd = "-" then return false
-    if Instr(1, LCase(srv), "/api/x/k/") > 0 then return false
-    return true
-end function
 
 function supportsXtreamApi(l as dynamic) as boolean
     if l = invalid then return false

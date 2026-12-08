@@ -109,6 +109,7 @@ sub signOut()
     if m.account <> invalid then askAccount("sair", m.server + "api/conta/sair", { method: "POST", body: "{}", headers: accountHeaders(false), timeout: 10 })
     m.account = invalid
     registry().Delete("account")
+    strInvalidateRegCache("account")
     registry().Flush()
 end sub
 
@@ -176,6 +177,7 @@ sub accountGone()
     if m.account = invalid then return
     m.account = invalid
     registry().Delete("account")
+    strInvalidateRegCache("account")
     registry().Flush()
     if m.page = "lists" then paintListButtons()
 end sub
@@ -199,6 +201,7 @@ end sub
 ' The account's and the Roku's together, entry by entry, the one watched last winning; what the account says was
 ' finished after the Roku last saw it leaves Continuar assistindo.
 sub mergeAccount(data as object)
+    limits = strRegistryLimits()
     byKey = {}
     for each p in m.progress
         if type(p) = "roAssociativeArray" and text(p.k) <> "" then byKey[p.k] = p
@@ -225,7 +228,7 @@ sub mergeAccount(data as object)
     merged.SortBy("at", "r")
     m.progress = []
     for each p in merged
-        if m.progress.Count() < 14 then m.progress.push(p)
+        if m.progress.Count() < limits.progressMax then m.progress.push(p)
     end for
     marks = data.episodios
     if type(marks) = "roAssociativeArray"
@@ -239,7 +242,7 @@ sub mergeAccount(data as object)
             end if
         end for
     end if
-    pruneEpisodeMarks(160)
+    pruneEpisodeMarks(limits.episodeMarksMax)
     saveProgress()
     refreshContinue()
 end sub

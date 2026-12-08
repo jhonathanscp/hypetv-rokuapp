@@ -16,16 +16,38 @@ function loadJson(key as string, fallback as dynamic) as dynamic
 end function
 
 function saveJson(key as string, value as dynamic) as boolean
-    r = registry()
     raw = FormatJson(value)
-    ok = r.Write(key, raw)
-    if ok then ok = r.Flush()
+    ' Already on disk byte-for-byte (e.g. episodeMarks unchanged while a movie plays): skip the write+flush.
+    if m.regCache <> invalid and m.regCache[key] = raw then return true
+    ok = strRegistryWrite(key, raw)
     if not ok
         reclaimRegistrySpace(key)
-        ok = r.Write(key, raw)
-        if ok then ok = r.Flush()
+        ok = strRegistryWrite(key, raw)
     end if
     return ok
+end function
+
+' The one checked registry write: Write+Flush, keeping m.regCache (key -> last raw written) honest on both paths.
+function strRegistryWrite(key as string, raw as string) as boolean
+    if m.regCache = invalid then m.regCache = {}
+    r = registry()
+    ok = r.Write(key, raw)
+    if ok then ok = r.Flush()
+    if ok
+        m.regCache[key] = raw
+    else
+        m.regCache.Delete(key)
+    end if
+    return ok
+end function
+
+sub strInvalidateRegCache(key as string)
+    if m.regCache <> invalid then m.regCache.Delete(key)
+end sub
+
+' Caps and registry thresholds in one place (the section's hard budget is 16384 bytes of key+value).
+function strRegistryLimits() as object
+    return { progressMax: 14, episodeMarksMax: 160, favoritesMax: 20, progressTitleMax: 70, favoritesTitleMax: 48, reclaimMarksTrim: 80, reclaimMarksFloor: 30, reclaimProgressKeep: 8, reclaimBytesHigh: 14000, reclaimBytesCritical: 14500, registryBudgetBytes: 16384 }
 end function
 
 function registryBytesUsed() as integer
@@ -40,34 +62,38 @@ function registryBytesUsed() as integer
 end function
 
 sub reclaimRegistrySpace(protectedKey as string)
+    limits = strRegistryLimits()
     r = registry()
     curKey = listKey(currentList())
     epKey = "e" + curKey
     progKey = "p" + curKey
-    if m.episodeMarks <> invalid and m.episodeMarks.Count() > 80
-        pruneEpisodeMarks(80)
-        if epKey <> protectedKey then r.Write(epKey, FormatJson(m.episodeMarks))
+    ' Emergency trims are best-effort (strRegistryWrite still checks Write+Flush and keeps m.regCache honest);
+    ' the caller (saveJson) retries its own payload afterwards and reports that result.
+    if m.episodeMarks <> invalid and m.episodeMarks.Count() > limits.reclaimMarksTrim
+        pruneEpisodeMarks(limits.reclaimMarksTrim)
+        if epKey <> protectedKey then strRegistryWrite(epKey, FormatJson(m.episodeMarks))
     end if
-    if registryBytesUsed() > 14000
-        if m.episodeMarks <> invalid and m.episodeMarks.Count() > 30
-            pruneEpisodeMarks(30)
-            if epKey <> protectedKey then r.Write(epKey, FormatJson(m.episodeMarks))
+    if registryBytesUsed() > limits.reclaimBytesHigh
+        if m.episodeMarks <> invalid and m.episodeMarks.Count() > limits.reclaimMarksFloor
+            pruneEpisodeMarks(limits.reclaimMarksFloor)
+            if epKey <> protectedKey then strRegistryWrite(epKey, FormatJson(m.episodeMarks))
         end if
-        if m.progress <> invalid and m.progress.Count() > 8
+        if m.progress <> invalid and m.progress.Count() > limits.reclaimProgressKeep
             trimmed = []
-            for i = 0 to 7
+            for i = 0 to limits.reclaimProgressKeep - 1
                 trimmed.push(m.progress[i])
             end for
             m.progress = trimmed
-            if progKey <> protectedKey then r.Write(progKey, FormatJson(m.progress))
+            if progKey <> protectedKey then strRegistryWrite(progKey, FormatJson(m.progress))
         end if
     end if
-    if registryBytesUsed() > 14500
+    if registryBytesUsed() > limits.reclaimBytesCritical
         keys = r.GetKeyList()
         if keys <> invalid
             for each k in keys
                 if Left(k, 1) = "e" and k <> epKey and k <> protectedKey
                     r.Delete(k)
+                    strInvalidateRegCache(k)
                 end if
             end for
         end if
@@ -122,33 +148,39 @@ function defaultPrefs() as object
     }
 end function
 
+' The stored value when it is one of the allowed ones, else the default already in `out`.
+function strAllowedStringValue(rawVal as string, allowedVals as object, fallbackVal as string) as string
+    for each allowedVal in allowedVals
+        if rawVal = allowedVal then return rawVal
+    end for
+    return fallbackVal
+end function
+
+function strAllowedNumberValue(rawVal as dynamic, allowedVals as object, fallbackVal as dynamic) as dynamic
+    for each allowedVal in allowedVals
+        if rawVal = allowedVal then return rawVal
+    end for
+    return fallbackVal
+end function
+
 sub loadPrefs()
     p = loadJson("prefs", {})
     if type(p) <> "roAssociativeArray" then p = {}
     out = defaultPrefs()
-    lr = text(p.liveRoute)
-    if lr = "auto" or lr = "direto" or lr = "servidor" then out.liveRoute = lr
-    vr = text(p.vodRoute)
-    if vr = "auto" or vr = "direto" or vr = "servidor" then out.vodRoute = vr
-    ua = text(p.ua)
-    if ua = "roku" or ua = "iptv" then out.ua = ua
-    stepSec = numberOf(p.seekStep)
-    if stepSec = 10 or stepSec = 15 or stepSec = 30 then out.seekStep = stepSec
+    out.liveRoute = strAllowedStringValue(text(p.liveRoute), ["auto", "direto", "servidor"], out.liveRoute)
+    out.vodRoute = strAllowedStringValue(text(p.vodRoute), ["auto", "direto", "servidor"], out.vodRoute)
+    out.ua = strAllowedStringValue(text(p.ua), ["roku", "iptv"], out.ua)
+    out.seekStep = strAllowedNumberValue(numberOf(p.seekStep), [10, 15, 30], out.seekStep)
     out.prebuffer = isTrue(p.prebuffer)
     out.stats = isTrue(p.stats)
-    wd = text(p.watchdog)
-    if wd = "fast" or wd = "balanced" or wd = "tolerant" then out.watchdog = wd
-    bw = numberOf(p.maxBw)
-    if bw = 0 or bw = 10000 or bw = 5000 or bw = 2500 then out.maxBw = bw
+    out.watchdog = strAllowedStringValue(text(p.watchdog), ["fast", "balanced", "tolerant"], out.watchdog)
+    out.maxBw = strAllowedNumberValue(numberOf(p.maxBw), [0, 10000, 5000, 2500], out.maxBw)
     if p.autoNext <> invalid then out.autoNext = isTrue(p.autoNext)
     if p.skipIntroSec <> invalid
-        sk = numberOf(p.skipIntroSec)
-        if sk = 0 or sk = 60 or sk = 85 or sk = 90 then out.skipIntroSec = sk
+        out.skipIntroSec = strAllowedNumberValue(numberOf(p.skipIntroSec), [0, 60, 85, 90], out.skipIntroSec)
     end if
-    ov = numberOf(p.overlaySec)
-    if ov = 3 or ov = 4 or ov = 6 or ov = 8 then out.overlaySec = ov
-    sp = text(p.startPage)
-    if sp = "home" or sp = "live" or sp = "movie" or sp = "series" or sp = "lastLive" then out.startPage = sp
+    out.overlaySec = strAllowedNumberValue(numberOf(p.overlaySec), [3, 4, 6, 8], out.overlaySec)
+    out.startPage = strAllowedStringValue(text(p.startPage), ["home", "live", "movie", "series", "lastLive"], out.startPage)
     out.pinLock = isTrue(p.pinLock)
     if type(p.lastLive) = "roAssociativeArray" and text(p.lastLive.id) <> ""
         out.lastLive = { id: text(p.lastLive.id), title: Left(text(p.lastLive.title), 40), lk: text(p.lastLive.lk) }
@@ -244,6 +276,9 @@ sub removeList(index as integer)
     registry().Delete("p" + key)
     registry().Delete("e" + key)
     registry().Delete("f" + key)
+    strInvalidateRegCache("p" + key)
+    strInvalidateRegCache("e" + key)
+    strInvalidateRegCache("f" + key)
     m.lists.Delete(index)
     if m.listIndex >= m.lists.Count() then m.listIndex = 0
     saveLists()
@@ -335,10 +370,10 @@ function toggleFavorite(item as object) as boolean
         saveFavorites()
         return false
     end if
-    entry = { k: k, kind: kind, id: id, title: Left(text(item.title), 48), ext: text(item.ext), img: compactImg(text(item.img)) }
+    entry = { k: k, kind: kind, id: id, title: Left(text(item.title), strRegistryLimits().favoritesTitleMax), ext: text(item.ext), img: compactImg(text(item.img)) }
     out = [entry]
     for each f in keep
-        if out.Count() < 20 then out.push(f)
+        if out.Count() < strRegistryLimits().favoritesMax then out.push(f)
     end for
     m.favorites = out
     saveFavorites()
@@ -375,10 +410,8 @@ sub removeContinueItem(pk as string)
     m.progress = keep
     if removedEpId <> "" and m.episodeMarks <> invalid
         mark = m.episodeMarks[removedEpId]
-        if type(mark) = "roArray" and mark.Count() >= 2 and numberOf(mark[1]) > 0
-            if numberOf(mark[0]) < numberOf(mark[1]) * 0.95
-                m.episodeMarks.Delete(removedEpId)
-            end if
+        if type(mark) = "roArray" and mark.Count() >= 2 and numberOf(mark[1]) > 0 and not strMarkIsWatched(mark)
+            m.episodeMarks.Delete(removedEpId)
         end if
     end if
     saveProgress()
@@ -400,34 +433,62 @@ function episodeMark(id as string) as dynamic
     return invalid
 end function
 
+' Watched to the end under the same rule rememberPlay applies: >= 95% through, or under 90 s left.
+function strPlayEnded(posSec as integer, durSec as integer) as boolean
+    return posSec >= durSec * 0.95 or durSec - posSec < 90
+end function
+
+' An episode mark [t, d, at] (or the [t, d] episodeMark() gives back) already counts as watched.
+function strMarkIsWatched(mark as dynamic) as boolean
+    if type(mark) <> "roArray" or mark.Count() < 2 then return false
+    durSec = numberOf(mark[1])
+    if durSec <= 0 then return false
+    return numberOf(mark[0]) >= durSec * 0.95
+end function
+
+function strProgressKeyFor(item as object) as string
+    if item.kind = "series" then return "s" + text(item.sid)
+    return "m" + text(item.id)
+end function
+
+' One Continuar assistindo entry: of `item` itself, or of its next episode `nxt` (fields from nxt, t/d 0).
+function strBuildProgressEntry(item as object, keyStr as string, nxt as dynamic, posSec as integer, durSec as integer, atSec as integer) as object
+    src = item
+    entryKind = item.kind
+    if nxt <> invalid
+        src = nxt
+        entryKind = "series"
+    end if
+    return { k: keyStr, kind: entryKind, id: text(src.id), sid: text(item.sid), title: Left(text(item.title), strRegistryLimits().progressTitleMax), ep: text(src.ep), season: text(src.season), episode: text(src.episode), ext: text(src.ext), img: text(src.img), t: posSec, d: durSec, at: atSec }
+end function
+
 ' Where `item` stopped (Player.brs): to the front of Continuar assistindo, or out of it when it ended. A show stays
 ' with its next episode when there is one.
 sub rememberPlay(item as object, t as dynamic, d as dynamic)
     if item.kind = "live" or t = invalid or d = invalid or d <= 0 then return
     t = Int(t)
     d = Int(d)
-    ended = t >= d * 0.95 or d - t < 90
+    limits = strRegistryLimits()
+    ended = strPlayEnded(t, d)
     if item.kind = "series" and text(item.id) <> ""
         if ended then m.episodeMarks[item.id] = [d, d, nowSeconds()] else m.episodeMarks[item.id] = [t, d, nowSeconds()]
-        pruneEpisodeMarks(160)
+        pruneEpisodeMarks(limits.episodeMarksMax)
     end if
-    k = "m" + text(item.id)
-    if item.kind = "series" then k = "s" + text(item.sid)
+    k = strProgressKeyFor(item)
     keep = []
     for each p in m.progress
         if p.k <> k then keep.push(p)
     end for
     entry = invalid
     if not ended and t >= 20
-        entry = { k: k, kind: item.kind, id: text(item.id), sid: text(item.sid), title: Left(text(item.title), 70), ep: text(item.ep), season: text(item.season), episode: text(item.episode), ext: text(item.ext), img: text(item.img), t: t, d: d, at: nowSeconds() }
+        entry = strBuildProgressEntry(item, k, invalid, t, d, nowSeconds())
     else if ended and item.kind = "series" and item.nextEp <> invalid
-        n = item.nextEp
-        entry = { k: k, kind: "series", id: text(n.id), sid: text(item.sid), title: Left(text(item.title), 70), ep: text(n.ep), season: text(n.season), episode: text(n.episode), ext: text(n.ext), img: text(n.img), t: 0, d: 0, at: nowSeconds() }
+        entry = strBuildProgressEntry(item, k, item.nextEp, 0, 0, nowSeconds())
     end if
     out = []
     if entry <> invalid then out.push(entry)
     for each p in keep
-        if out.Count() < 14 then out.push(p)
+        if out.Count() < limits.progressMax then out.push(p)
     end for
     m.progress = out
     saveProgress()

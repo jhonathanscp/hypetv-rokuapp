@@ -568,7 +568,7 @@ sub paintVodHubPills()
         bg.height = 54
         lbl = g.createChild("Label")
         lbl.font = brandFont(22, "b")
-        if focused then lbl.color = "0x0A0A0FFF" else lbl.color = "0xEDEDF0FF"
+        lbl.color = hypFocusLabelColor(focused)
         lbl.text = specs[i].label
         lbl.translation = [26, 0]
         lbl.height = 54
@@ -939,68 +939,85 @@ sub onSectionCatSelected()
     end if
 end sub
 
-sub selectSectionCategory(idx as integer, moveFocusToTitles as boolean)
-    if m.sectionGroups = invalid or idx < 0 or idx >= m.sectionGroups.Count() then return
+' The sort a category opens with, unless the user picked one by hand (manualFlag).
+function secSectionSortFor(g as object, kindName as string, manualFlag as boolean) as string
+    if manualFlag then return m.sectionSort
+    if kindName <> "live" and (g.isAll = true or g.isBucket = true) then return "az"
+    return "default"
+end function
+
+function secSectionAllCacheKey(kindName as string, g as object) as string
+    if g.isBucket = true then return "live|" + g.id
+    return kindName
+end function
+
+' Switching category: cancel what's in flight, remember the choice, re-sort and re-mark the pills.
+sub secBeginCategorySwitch(idx as integer, g as object)
     cancelSectionAllFetch()
     if m.sectionEpgTimer <> invalid then m.sectionEpgTimer.control = "stop"
-    g = m.sectionGroups[idx]
     m.sectionCatIndex = idx
     m.pendingCatIndex = idx
     if m.lastSectionGroup = invalid then m.lastSectionGroup = {}
     m.lastSectionGroup[m.kind] = g.id
-    if not m.sectionSortManual
-        if m.kind <> "live" and (g.isAll = true or g.isBucket = true)
-            m.sectionSort = "az"
-        else
-            m.sectionSort = "default"
-        end if
-    end if
+    m.sectionSort = secSectionSortFor(g, m.kind, m.sectionSortManual = true)
     if m.sectionCats.content <> invalid and m.sectionCats.content.getChildCount() > 0
         catRow = m.sectionCats.content.getChild(0)
         for i = 0 to catRow.getChildCount() - 1
             catRow.getChild(i).current = i = idx
         end for
     end if
+end sub
+
+' A category already in memory (Favoritos, Recentes): state, grid, caption and focus in one place.
+sub secShowLocalCategory(g as object, rawItems as object, isFavFlag as boolean, isRecentFlag as boolean, emptyMsg as string, moveFocusFlag as boolean)
+    m.seq = m.seq + 1
+    cancelApiRetry()
+    showLoading(false)
+    say("")
+    m.titlesState = { group: g.id, name: g.name, isFav: isFavFlag, isRecent: isRecentFlag, isAll: false, loaded: rawItems.Count(), total: rawItems.Count(), loading: false, mosaicIndex: -1, rawItems: rawItems }
+    renderTitlesGrid(false)
+    m.sectionCaption.text = sectionCaptionText(g.name, rawItems.Count())
+    if rawItems.Count() = 0
+        say(emptyMsg)
+    else if moveFocusFlag
+        focusZone(activeSectionGridZone())
+    end if
+end sub
+
+sub secShowCachedAllCategory(g as object, cachedAll as object, moveFocusFlag as boolean)
+    showLoading(false)
+    m.titlesState = { group: g.id, name: g.name, isFav: false, isRecent: false, isAll: true, bucketId: g.id, loaded: cachedAll.Count(), total: cachedAll.Count(), loading: false, mosaicIndex: -1, rawItems: cachedAll }
+    renderTitlesGrid(false)
+    m.sectionCaption.text = sectionCaptionText(g.name, cachedAll.Count())
+    if cachedAll.Count() = 0
+        if m.kind = "live" then say("Nenhum canal encontrado.") else say("Nenhuma série encontrada.")
+    else if moveFocusFlag
+        focusZone(activeSectionGridZone())
+    end if
+end sub
+
+sub selectSectionCategory(idx as integer, moveFocusToTitles as boolean)
+    if m.sectionGroups = invalid or idx < 0 or idx >= m.sectionGroups.Count() then return
+    g = m.sectionGroups[idx]
+    secBeginCategorySwitch(idx, g)
 
     if g.isFav = true
-        m.seq = m.seq + 1
-        cancelApiRetry()
-        showLoading(false)
-        say("")
         favRaw = []
         for each f in visibleFavoritesForKind(m.kind)
             favRaw.push({ id: f.id, kind: f.kind, title: f.title, poster: f.img, ext: f.ext, rating: "", year: "" })
         end for
-        m.titlesState = { group: g.id, name: g.name, isFav: true, isRecent: false, isAll: false, loaded: favRaw.Count(), total: favRaw.Count(), loading: false, mosaicIndex: -1, rawItems: favRaw }
-        renderTitlesGrid(false)
-        m.sectionCaption.text = sectionCaptionText(g.name, favRaw.Count())
-        if favRaw.Count() = 0
-            say("Nenhum favorito aqui ainda.")
-        else if moveFocusToTitles
-            focusZone(activeSectionGridZone())
-        end if
+        secShowLocalCategory(g, favRaw, true, false, "Nenhum favorito aqui ainda.", moveFocusToTitles)
         return
     end if
 
     if g.isRecent = true
-        m.seq = m.seq + 1
-        cancelApiRetry()
-        showLoading(false)
-        say("")
         recRaw = []
         if m.recentLive <> invalid
             for each r in m.recentLive
                 recRaw.push(r)
             end for
         end if
-        m.titlesState = { group: g.id, name: g.name, isFav: false, isRecent: true, isAll: false, loaded: recRaw.Count(), total: recRaw.Count(), loading: false, mosaicIndex: -1, rawItems: recRaw }
-        renderTitlesGrid(false)
-        m.sectionCaption.text = sectionCaptionText(g.name, recRaw.Count())
-        if recRaw.Count() = 0
-            say("Nenhum canal assistido nesta sessão.")
-        else if moveFocusToTitles
-            focusZone(activeSectionGridZone())
-        end if
+        secShowLocalCategory(g, recRaw, false, true, "Nenhum canal assistido nesta sessão.", moveFocusToTitles)
         return
     end if
 
@@ -1008,20 +1025,11 @@ sub selectSectionCategory(idx as integer, moveFocusToTitles as boolean)
         m.seq = m.seq + 1
         cancelApiRetry()
         say("")
-        cacheKey = m.kind
-        if g.isBucket = true then cacheKey = "live|" + g.id
+        cacheKey = secSectionAllCacheKey(m.kind, g)
         cachedAll = invalid
         if m.sectionAllCache <> invalid then cachedAll = m.sectionAllCache[cacheKey]
         if cachedAll <> invalid
-            showLoading(false)
-            m.titlesState = { group: g.id, name: g.name, isFav: false, isRecent: false, isAll: true, bucketId: g.id, loaded: cachedAll.Count(), total: cachedAll.Count(), loading: false, mosaicIndex: -1, rawItems: cachedAll }
-            renderTitlesGrid(false)
-            m.sectionCaption.text = sectionCaptionText(g.name, cachedAll.Count())
-            if cachedAll.Count() = 0
-                if m.kind = "live" then say("Nenhum canal encontrado.") else say("Nenhuma série encontrada.")
-            else if moveFocusToTitles
-                focusZone(activeSectionGridZone())
-            end if
+            secShowCachedAllCategory(g, cachedAll, moveFocusToTitles)
             return
         end if
         startSectionAllFetch(g, moveFocusToTitles)
@@ -1433,58 +1441,80 @@ sub onTitleFocused()
     askApi("more", "titulos?kind=" + m.kind + "&grupo=" + esc(s.group) + "&de=" + s.loaded.ToStr())
 end sub
 
+' The showcase's own pill row: left/right between the four shortcuts, down into the rows below.
+function secVodHubPillsKey(key as string) as boolean
+    if key = "left"
+        if m.vodHubPillIndex > 0
+            m.vodHubPillIndex = m.vodHubPillIndex - 1
+            paintVodHubPills()
+        else
+            focusZone("rail")
+        end if
+    else if key = "right"
+        if m.vodHubPillIndex < 3
+            m.vodHubPillIndex = m.vodHubPillIndex + 1
+            paintVodHubPills()
+        end if
+    else if key = "down"
+        if m.vodTop10Group.visible
+            focusZone("vodTop10")
+        else if m.vodNewGroup.visible
+            focusZone("vodNew")
+        else if m.vodCatsGroup.visible
+            focusZone("vodCats")
+        end if
+    else if key = "OK"
+        if m.vodHubPillIndex = 0
+            openVodGrid("__all__", "az")
+        else if m.vodHubPillIndex = 1
+            if visibleFavoritesForKind(m.kind).Count() > 0
+                openVodGrid("__fav__", "")
+            else
+                m.vodViewMode = "grid"
+                m.vodHub.visible = false
+                m.vodHubBody.translation = [0, 0]
+                m.lift = 0
+                m.topFade.visible = false
+                m.sectionTitle.visible = true
+                m.sectionCaption.visible = true
+                m.sectionCaption.text = "Favoritos  ·  " + counted(0, m.kind)
+                m.sectionCats.visible = true
+                m.titles.visible = true
+                m.titles.content = invalid
+                say("Nenhum favorito aqui ainda.")
+                focusZone("sectionCats")
+            end if
+        else if m.vodHubPillIndex = 2
+            openVodGrid(vodHubRecentGroupId(m.kind), "recent")
+        else if m.vodCatsGroup.visible
+            focusZone("vodCats")
+        end if
+    end if
+    return true
+end function
+
+' * or Amarelo on the highlighted live row: favorite it or take it out, and refresh what shows it.
+sub secToggleFocusedLiveFavorite()
+    focusedCh = m.liveList.itemFocused
+    if focusedCh >= 0 and focusedCh < m.liveList.content.getChildCount()
+        chNode = m.liveList.content.getChild(focusedCh)
+        if chNode <> invalid and chNode.hasField("itemId")
+            nowFav = toggleFavorite({ kind: "live", id: text(chNode.itemId), title: text(chNode.title), ext: firstOf(text(chNode.ext), "m3u8"), img: text(chNode.HDPosterUrl) })
+            chNode.isFav = nowFav
+            refreshLivePillCounts()
+            if m.titlesState <> invalid and m.titlesState.isFav = true
+                refreshSectionFavorites()
+                if m.liveList.content = invalid then focusZone("sectionCats")
+            end if
+        end if
+    end if
+end sub
+
 function sectionKey(key as string) as boolean
     z = m.zone
     grid = activeSectionGrid()
     if z = "vodHubPills"
-        if key = "left"
-            if m.vodHubPillIndex > 0
-                m.vodHubPillIndex = m.vodHubPillIndex - 1
-                paintVodHubPills()
-            else
-                focusZone("rail")
-            end if
-        else if key = "right"
-            if m.vodHubPillIndex < 3
-                m.vodHubPillIndex = m.vodHubPillIndex + 1
-                paintVodHubPills()
-            end if
-        else if key = "down"
-            if m.vodTop10Group.visible
-                focusZone("vodTop10")
-            else if m.vodNewGroup.visible
-                focusZone("vodNew")
-            else if m.vodCatsGroup.visible
-                focusZone("vodCats")
-            end if
-        else if key = "OK"
-            if m.vodHubPillIndex = 0
-                openVodGrid("__all__", "az")
-            else if m.vodHubPillIndex = 1
-                if visibleFavoritesForKind(m.kind).Count() > 0
-                    openVodGrid("__fav__", "")
-                else
-                    m.vodViewMode = "grid"
-                    m.vodHub.visible = false
-                    m.vodHubBody.translation = [0, 0]
-                    m.lift = 0
-                    m.topFade.visible = false
-                    m.sectionTitle.visible = true
-                    m.sectionCaption.visible = true
-                    m.sectionCaption.text = "Favoritos  ·  " + counted(0, m.kind)
-                    m.sectionCats.visible = true
-                    m.titles.visible = true
-                    m.titles.content = invalid
-                    say("Nenhum favorito aqui ainda.")
-                    focusZone("sectionCats")
-                end if
-            else if m.vodHubPillIndex = 2
-                openVodGrid(vodHubRecentGroupId(m.kind), "recent")
-            else if m.vodCatsGroup.visible
-                focusZone("vodCats")
-            end if
-        end if
-        return true
+        return secVodHubPillsKey(key)
     end if
     if z = "vodTop10"
         if key = "up"
@@ -1568,19 +1598,7 @@ function sectionKey(key as string) as boolean
             return true
         end if
         if (key = "options" or key = "yellow") and m.liveList.content <> invalid
-            focusedCh = m.liveList.itemFocused
-            if focusedCh >= 0 and focusedCh < m.liveList.content.getChildCount()
-                chNode = m.liveList.content.getChild(focusedCh)
-                if chNode <> invalid and chNode.hasField("itemId")
-                    nowFav = toggleFavorite({ kind: "live", id: text(chNode.itemId), title: text(chNode.title), ext: firstOf(text(chNode.ext), "m3u8"), img: text(chNode.HDPosterUrl) })
-                    chNode.isFav = nowFav
-                    refreshLivePillCounts()
-                    if m.titlesState <> invalid and m.titlesState.isFav = true
-                        refreshSectionFavorites()
-                        if m.liveList.content = invalid then focusZone("sectionCats")
-                    end if
-                end if
-            end if
+            secToggleFocusedLiveFavorite()
             return true
         end if
         return false
@@ -1752,7 +1770,7 @@ sub paintSearchFilters()
         bg.height = 48
         lbl = g.createChild("Label")
         if active then lbl.font = brandFont(22, "b") else lbl.font = brandFont(22, "r")
-        if active then lbl.color = "0x0A0A0FFF" else lbl.color = "0xEDEDF0FF"
+        lbl.color = hypFocusLabelColor(active)
         lbl.text = sp.label
         lbl.translation = [22, 0]
         lbl.height = 48

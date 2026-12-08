@@ -44,7 +44,7 @@ O **HypeTv** é um cliente de streaming para dispositivos **Roku TV** voltado à
 
 ## 3. Estrutura de Diretórios
 
-O pacote atual do canal possui **111 arquivos** distribuídos na raiz e em 4 pastas:
+O pacote atual do canal possui **106 arquivos** distribuídos na raiz e em 4 pastas:
 
 ```text
 hypetv/
@@ -64,7 +64,7 @@ hypetv/
 │   ├── Section.brs           # Seções dinâmicas Filmes/Séries/Ao vivo (vitrine VOD + pílulas fixas/EPG vertical em Ao vivo) e Busca com filtros
 │   ├── Detail.brs            # Página de detalhes (filme/série, temporadas, episódios, marcar como visto e autoplay)
 │   ├── Player.brs            # Reprodutor (Video), watchdog configurável, MaxBandwidth, EPG Xtream, gaveta de episódios, escurecedor de pausa, backoff, mini-guia, opções, Recall, término VOD, seek e report
-│   ├── Ui.brs                # Botões, metadados (makeFacts), diálogos de sistema, sanitização/Base64/época Xtream e helpers JSON/URL
+│   ├── Ui.brs                # Paleta (hypColor/hypFocusLabelColor), botões, metadados (makeFacts), diálogos de sistema, sanitização/Base64/época Xtream e helpers JSON/URL
 │   ├── Fonts.brs             # Carregamento de fontes da marca com cache em memória (brandFont)
 │   ├── CardItem.xml / .brs   # Renderer de cards (modos poster, rank, wide, channel, channelPoster) com MaskGroup de cantos arredondados e loadWidth/loadHeight estritos
 │   ├── CategoryCard.xml/.brs # Renderer de card de categoria em vodCatsGrid com leque de até 3 pôsteres (120×180)
@@ -78,7 +78,7 @@ hypetv/
 │   ├── InstrumentSerif-Italic.ttf
 │   ├── FragmentMono-Regular.ttf
 │   └── OFL-*.txt
-└── images/                   # Assets gráficos, 9-patches (.9.png), ícones, splash, rankings, gradientes e máscaras de canto (76 arquivos)
+└── images/                   # Assets gráficos, 9-patches (.9.png), ícones, splash, rankings, gradientes e máscaras de canto (70 arquivos)
 ```
 
 ---
@@ -420,6 +420,8 @@ Todos os dados locais são serializados em JSON dentro de uma única seção: `C
 | `HypeTv` | `f<listKey>` | Array JSON (máx. 20 itens): `[{ k, kind, id, title, ext, img }]`, onde `k` é `"m<id>"`, `"s<sid>"` ou `"l<id>"` | `components/Store.brs` (`loadFavorites`, `saveFavorites`, `toggleFavorite`, `visibleFavorites`, `compactImg`), `components/Home.brs`, `components/Detail.brs`, `components/Player.brs`; apagada em `removeList` |
 
 - **Cálculo de `<listKey>` (`components/Store.brs` → `listKey`):** Primeiros 10 caracteres hexadecimais do hash MD5 da string `servidor + Chr(10) + usuario` (`"none"` se não houver lista).
+- **Escrita única e limites centralizados (`components/Store.brs` → `strRegistryWrite`, `strRegistryLimits`, `saveJson`):** toda gravação passa pela escrita verificada `strRegistryWrite` (`Write`+`Flush` com retorno conferido, também usada nos cortes emergenciais de `reclaimRegistrySpace`); `saveJson` pula a escrita quando o JSON é byte a byte o já gravado (cache `m.regCache` chave → último raw, invalidado em deleções como `removeList`/`signOut`), evitando reescrever `e<listKey>` a cada salvamento de 15 s de um filme. Tetos de progresso/marcas/favoritos e limiares de poda vivem em `strRegistryLimits()` (14 / 160 / 20, títulos 70/48, cortes 80→30 marcas e 8 itens, limiares 14.000/14.500 B) em vez de literais espalhados.
+- **Auditoria de pior caso do `roRegistry` (valores JSON, sem o overhead de ~2 B + chave por entrada):** com premissas de pior caso realista (títulos nos tetos do código, `img` ≤ 200 chars, ids ≤ 16 chars, `t/d` com 6 dígitos, `at` epoch de 10 dígitos), uma lista completa soma `p<chave>` ≈ **6.679 B** (14 × ~477 B) + `f<chave>` ≈ **6.921 B** (20 × ~346 B) + `e<chave>` ≈ **7.681 B** (160 × ~48 B) = **21.281 B só nas três chaves por lista**; com comprimentos típicos (título 30, `img` 80, ids de 8 chars) são ≈ 4.103 + 3.741 + 6.401 = **14.245 B**. Somando as chaves globais (`lists` ≈ 206 B/lista, `prefs` ≤ 332 B, `parental` 84 B, `account` ≈ 254 B com token de 200 chars, `current` 1 B): **1 lista ≈ 22.160 B (pior caso) / ≈ 14.942 B (típico)** e **5 listas ≈ 22.988 B / ≈ 15.770 B**, contra o orçamento de **16.384 B**. Formalmente o consumo é **ilimitado** (não há teto no código para número de listas, `img`, ids, `nome`/`servidor`/`usuario`/`senha` nem para o token da conta, e `mergeAccount` aceita títulos vindos da conta acima do teto local de 70), de modo que o estouro só é contido em runtime por `saveJson`+`reclaimRegistrySpace` — cujo piso pós-corte (progresso 8 + marcas 30 + favoritos intactos 20), nas mesmas premissas de pior caso, é ≈ **12.179 B**. Ou seja: caber em 16 KB depende da poda emergencial, não de uma garantia estrutural.
 
 ---
 
@@ -434,6 +436,7 @@ Todos os dados locais são serializados em JSON dentro de uma única seção: `C
 7. **Orçamento de 16 KB do `roRegistry`:** Embora `saveJson` em `components/Store.brs` agora verifique o retorno de `Write`/`Flush` e execute poda emergencial (`reclaimRegistrySpace`), cadastrar muitas listas simultâneas continua sujeito à cota física de 16 KB da Roku.
 8. **Resolução e compatibilidade:** `manifest` trava `ui_resolutions=fhd` e os layouts em `MainScene.xml` e renderers usam coordenadas absolutas para 1920×1080 (o plano de vídeo ainda decodifica 4K/HDR normalmente). Não há suporte a Deep Linking nem `rsg_version`/`bs_const`.
 9. **Retry automático de catálogo vs. autenticação:** Chamadas `GET` de catálogo (`home`, `section`, `titles`, `more`, `search`, `detail`) já executam até **2 retentativas automáticas** (`1,0 s` e `2,5 s` via `apiRetryTimer`) para erros transitórios (`status = 0` ou `>= 500`), enquanto falhas de autenticação de lista/conta exigem ação manual (`retryFailed` ou novo código). Para o roadmap completo de evolução, consulte [PLANO_MELHORIAS.md](PLANO_MELHORIAS.md).
+10. **Empacotamento com `build.ps1` (Windows/PowerShell):** Na raiz do workspace, `.\build.ps1` (opcional: `-OutputPath <caminho>`) gera `hypetv.zip` contendo apenas `manifest`, `source/`, `components/`, `fonts/` e `images/` — excluindo `.md`, `.agents/`, `.git/`, `skills-lock.json` e o próprio script — com o `manifest` na raiz do pacote e separadores `/` nas entradas (esperados pelo Roku), usando uma pasta temporária de staging. Ao final o script valida o conteúdo do `.zip` (`manifest` na raiz, nenhuma entrada fora do canal), exibe a contagem de entradas e o **tamanho final em bytes**. O zip resultante vai direto ao Developer Application Installer da Roku para sideload.
 
 ---
 
@@ -441,4 +444,5 @@ Todos os dados locais são serializados em JSON dentro de uma única seção: `C
 
 | Data | Versão do App | Resumo |
 |---|---|---|
+| 2026-12-08 | `3.2.0` (`manifest`) | **Revisão de qualidade/perf/Clean Code sem mudança de negócio, layout ou contratos:** remoção de código morto (`kindName`, `isStandardXtreamList` em `Ui.brs`; ids `canvas`/`logo`/`spinner`/`seekTrack`/`playerSpinner` apenas resolvidos e nunca lidos) e de 6 imagens órfãs (`backdrop_fade_bottom.png`, `corners_panel.9.png`, `icon_pause.png`, `icon_phone.png`, `pause_big.png`, `ring_poster.9.png`; 35.090 B brutos — zip equivalente do HEAD 449.692 → 425.784 B); decomposição mecânica com helpers tipados por domínio (`ply*` em Player — `play`, `onVideoState`, `playerKey`, `attemptsFor`; `sec*` em Section — `selectSectionCategory`, `sectionKey`; `set*`/`setOnOffLabel` em Settings; `answerTryScheduleApiRetry`/`answerFillApi`/`msc*` em `MainScene`); centralização de paleta (`hypColor`/`hypFocusLabelColor` em `Ui.brs`) e de limites do registry (`strRegistryLimits`/`strRegistryWrite`/`strBuildProgressEntry`/`strPlayEnded` em `Store.brs`, com `saveJson` escapando escrita byte-idêntica via `m.regCache`); dirty-checks nos renderers (guardas de `uri`/texto/fonte por assinatura em `CardItem`/`CategoryCard`/`KeyItem`/`ListItem`/`SeasonItem`/`LiveEpgItem`, pôsteres em pool no `CategoryCard`, cache de sanitização EPG e `roDateTime` reutilizado no `LiveEpgItem`); novo `build.ps1` para o zip de sideload (106 entradas, `manifest` na raiz). Verificação estática completa aprovada (XML, 0 colisões, 0 mortos, 0 reservadas, escalas ≤ 1.0, `options` liberado) e auditoria do `roRegistry` registrada na §7 (pior caso formal ilimitado; 1 lista típica ≈ 14.942 B / 16.384 B, contido por `reclaimRegistrySpace`). |
 | 2026-12-08 | `3.2.0` (`manifest`) | Correção da borda da pílula de temporada em `Detail` (`seasons` com `rowItemSize` `[[220,88]]` e `clippingRect`, deixando `6px` acima e abaixo do anel; `episodes` reposicionado em `layoutDetail()`); restauração do `backdropGroup` original (`[576,0]`, `1344×756`, `loadWidth/loadHeight` iguais, `hero_fade.png`) com exibição restrita ao hero do `Início`, fade-out em `rows` e manutenção em `Detail` — remoção de `backdropNext`, `backdropCrossfade` e `backdropDebounceTimer`; remoção do contador de canais no subtítulo de **Ao vivo** (`sectionCaptionText`) e garantia de que a pílula `Todos` use sempre a soma das categorias (`m.liveAllTotal`). |

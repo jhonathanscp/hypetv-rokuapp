@@ -6,6 +6,8 @@ sub init()
     m.meta.font = brandFont(22, "r")
     m.fallback.font = brandFont(22, "b")
     m.focused = false
+    m.boundsMode = ""
+    m.layoutSig = ""
 end sub
 
 function field(c as object, name as string) as dynamic
@@ -20,6 +22,8 @@ function textOf(c as object, name as string) as string
 end function
 
 sub applyPictureLoadBounds()
+    ' Load bounds depend only on the mode: a recycled card in the same mode keeps them as they are.
+    if m.mode = m.boundsMode then return
     if m.mode = "wide"
         m.picture.loadDisplayMode = "scaleToZoom"
         m.picture.loadWidth = 384
@@ -37,6 +41,7 @@ sub applyPictureLoadBounds()
         m.picture.loadWidth = 212
         m.picture.loadHeight = 318
     end if
+    m.boundsMode = m.mode
 end sub
 
 sub show()
@@ -47,20 +52,19 @@ sub show()
     if c = invalid then return
     m.mode = textOf(c, "mode")
     if m.mode = "" then m.mode = "poster"
-    m.fallback.text = c.title
-    m.name.text = c.title
+    if m.fallback.text <> c.title then m.fallback.text = c.title
+    if m.name.text <> c.title then m.name.text = c.title
     score = textOf(c, "score")
     year = textOf(c, "meta")
-    m.star.visible = score <> ""
-    if score <> "" and year <> ""
-        m.meta.text = score + "  ·  " + year
-    else
-        m.meta.text = score + year
-    end if
-    applyPictureLoadBounds()
+    starVis = score <> ""
+    if m.star.visible <> starVis then m.star.visible = starVis
+    metaText = score + year
+    if score <> "" and year <> "" then metaText = score + "  ·  " + year
+    if m.meta.text <> metaText then m.meta.text = metaText
+    ' layout() applies the picture's load bounds for the mode; the picture goes last, at the size it's drawn.
     layout()
-    ' The picture last, at the size it's drawn: a Roku keeps every pixel it decodes.
-    m.picture.uri = c.HDPosterUrl
+    ' A Roku keeps every pixel it decodes: re-setting the same uri would only invite a reload.
+    if m.picture.uri <> c.HDPosterUrl then m.picture.uri = c.HDPosterUrl
     focus()
 end sub
 
@@ -68,6 +72,17 @@ sub layout()
     w = m.top.width
     if w <= 0 or m.mode = invalid then return
     c = m.top.itemContent
+    ' Everything below is a function of width, mode, rank and progress: a recycled card with the
+    ' same four keeps its geometry, so skip the writes (show() above already refreshed text/picture).
+    rankPart = ""
+    rankVal = field(c, "rank")
+    if rankVal <> invalid then rankPart = rankVal.ToStr()
+    progPart = ""
+    progVal = field(c, "progress")
+    if progVal <> invalid then progPart = progVal.ToStr()
+    layoutSig = w.ToStr() + "|" + m.mode + "|" + rankPart + "|" + progPart
+    if layoutSig = m.layoutSig then return
+    m.layoutSig = layoutSig
     left = 0
     m.rank.visible = false
     if m.mode = "rank"
@@ -77,7 +92,8 @@ sub layout()
         left = w - 212
         rw = 200
         if rank >= 10 then rw = 240
-        m.rank.uri = "pkg:/images/rank_" + rank.ToStr() + ".png"
+        rankUri = "pkg:/images/rank_" + rank.ToStr() + ".png"
+        if m.rank.uri <> rankUri then m.rank.uri = rankUri
         m.rank.width = rw
         m.rank.height = 300
         m.rank.translation = [left + 34 - rw, 6]

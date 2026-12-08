@@ -9,7 +9,7 @@
 
 sub init()
     m.server = "https://hypetvbr.com/" ' the site, put in by build.ts
-    ids = ["canvas", "remote", "backdropGroup", "backdrop", "backdropFade", "backdropFadeMove", "pages", "connect", "devcode", "listsPage", "home", "homeBody", "section", "search", "detail", "detailBody", "topBar", "topFade", "logo", "clock", "listChip", "listChipBg", "listName", "rail", "menuPanel", "railItems", "loading", "spinner", "status", "slide", "slideMove", "spin", "clockTimer", "retry", "apiRetryTimer"]
+    ids = ["remote", "backdropGroup", "backdrop", "backdropFade", "backdropFadeMove", "pages", "connect", "devcode", "listsPage", "home", "homeBody", "section", "search", "detail", "detailBody", "topBar", "topFade", "clock", "listChip", "listChipBg", "listName", "rail", "menuPanel", "railItems", "loading", "status", "slide", "slideMove", "spin", "clockTimer", "retry", "apiRetryTimer"]
     for each id in ids
         m[id] = m.top.findNode(id)
     end for
@@ -178,6 +178,47 @@ sub askApi(what as string, path as string, retryAttempt = 0 as integer)
     ask(what, m.server + "api/roku/lista/" + path, { headers: listHeaders(currentList()), timeout: 60 })
 end sub
 
+function mscIsConnectWhat(what as string) as boolean
+    return what = "code" or what = "poll" or what = "check" or what = "dev"
+end function
+
+function mscRetryDelayFor(nextTry as integer) as float
+    if nextTry = 2 then return 2.5
+    return 1.0
+end function
+
+' A transient failure of a catalog read: queue the automatic retry (with its backoff) instead of failing now.
+function answerTryScheduleApiRetry(what as string, status as integer) as boolean
+    canRetry = (what = "home" or what = "section" or what = "titles" or what = "more" or what = "search" or what = "detail")
+    transient = (status = 0 or status >= 500)
+    if not canRetry or not transient then return false
+    if m.lastAsk = invalid or m.lastAsk.what <> what then return false
+    prevTry = 0
+    if m.lastAsk.attempt <> invalid then prevTry = m.lastAsk.attempt
+    if prevTry >= 2 then return false
+    nextTry = prevTry + 1
+    m.apiRetry = { what: what, path: m.lastAsk.path, seq: m.seq, attempt: nextTry }
+    if what <> "more" then showLoading(true)
+    m.apiRetryTimer.control = "stop"
+    m.apiRetryTimer.duration = mscRetryDelayFor(nextTry)
+    m.apiRetryTimer.control = "start"
+    return true
+end function
+
+sub answerFillApi(what as string, data as dynamic)
+    if what = "home"
+        fillHome(data)
+    else if what = "section"
+        fillSection(data)
+    else if what = "titles" or what = "more"
+        fillTitles(data, what = "more")
+    else if what = "search"
+        fillResults(data)
+    else if what = "detail"
+        fillDetail(data)
+    end if
+end sub
+
 sub onAnswer(event as object)
     task = event.getRoSGNode()
     tag = task.tag
@@ -219,30 +260,14 @@ sub onAnswer(event as object)
     end if
     ' An answer to a question asked before the latest move is dropped.
     if Val(parts[1]) <> m.seq then return
-    if what = "code" or what = "poll" or what = "check" or what = "dev"
+    if mscIsConnectWhat(what)
         onConnectAnswer(what, status, data)
         return
     end if
     if what = "report" then return
     showLoading(false)
     if status <> 200 or type(data) <> "roAssociativeArray"
-        canRetry = (what = "home" or what = "section" or what = "titles" or what = "more" or what = "search" or what = "detail")
-        transient = (status = 0 or status >= 500)
-        if canRetry and transient and m.lastAsk <> invalid and m.lastAsk.what = what
-            prevTry = 0
-            if m.lastAsk.attempt <> invalid then prevTry = m.lastAsk.attempt
-            if prevTry < 2
-                nextTry = prevTry + 1
-                delay = 1.0
-                if nextTry = 2 then delay = 2.5
-                m.apiRetry = { what: what, path: m.lastAsk.path, seq: m.seq, attempt: nextTry }
-                if what <> "more" then showLoading(true)
-                m.apiRetryTimer.control = "stop"
-                m.apiRetryTimer.duration = delay
-                m.apiRetryTimer.control = "start"
-                return
-            end if
-        end if
+        if answerTryScheduleApiRetry(what, status) then return
         if what = "more" and m.titlesState <> invalid then m.titlesState.loading = false
         failed(status, data)
         return
@@ -253,17 +278,7 @@ sub onAnswer(event as object)
     if isCacheableApi(what) and reqPath <> invalid
         cachePutApi(what + "|" + reqPath, data)
     end if
-    if what = "home"
-        fillHome(data)
-    else if what = "section"
-        fillSection(data)
-    else if what = "titles" or what = "more"
-        fillTitles(data, what = "more")
-    else if what = "search"
-        fillResults(data)
-    else if what = "detail"
-        fillDetail(data)
-    end if
+    answerFillApi(what, data)
 end sub
 
 ' What went wrong, in words; OK asks again.

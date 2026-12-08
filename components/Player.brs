@@ -5,7 +5,7 @@
 ' change it. What went wrong is said in words, and reported to the server (api/report) without the login.
 
 sub setupPlayer()
-    for each id in ["player", "videoFrame", "video", "overlay", "playerTitle", "playerSub", "playerEpg", "playerClock", "playerCenter", "vodBar", "timeNow", "timeEnd", "seekTrack", "seekFill", "seekThumb", "liveTag", "liveLabel", "hints", "epPill", "nextPill", "pauseDimmer", "pauseDimClock", "pauseDimHint", "statsPanel", "statsTitle", "statsBody", "trackPanel", "trackPanelBg", "trackHeading", "trackRows", "trackHint", "skipIntroPill", "nextCountdown", "nextCountTitle", "nextCountSub", "nextCountHint", "guidePanel", "guideTitle", "guideTabs", "guideRows", "guideEpgSep", "guideEpgNow", "guideEpgNext", "guideHint", "epDrawerPanel", "epDrawerTitle", "epDrawerSeasons", "epDrawerRows", "epDrawerHint", "buffering", "playerSpinner", "bufferLabel", "playerError", "errorTitle", "errorText", "errorButtons", "overlayTimer", "seekTimer", "saveTimer", "startTimer", "stallTimer", "reconnectTimer", "sleepTimer", "epgTimer", "guideEpgTimer", "pauseDimTimer"]
+    for each id in ["player", "videoFrame", "video", "overlay", "playerTitle", "playerSub", "playerEpg", "playerClock", "playerCenter", "vodBar", "timeNow", "timeEnd", "seekFill", "seekThumb", "liveTag", "liveLabel", "hints", "epPill", "nextPill", "pauseDimmer", "pauseDimClock", "pauseDimHint", "statsPanel", "statsTitle", "statsBody", "trackPanel", "trackPanelBg", "trackHeading", "trackRows", "trackHint", "skipIntroPill", "nextCountdown", "nextCountTitle", "nextCountSub", "nextCountHint", "guidePanel", "guideTitle", "guideTabs", "guideRows", "guideEpgSep", "guideEpgNow", "guideEpgNext", "guideHint", "epDrawerPanel", "epDrawerTitle", "epDrawerSeasons", "epDrawerRows", "epDrawerHint", "buffering", "bufferLabel", "playerError", "errorTitle", "errorText", "errorButtons", "overlayTimer", "seekTimer", "saveTimer", "startTimer", "stallTimer", "reconnectTimer", "sleepTimer", "epgTimer", "guideEpgTimer", "pauseDimTimer"]
         m[id] = m.top.findNode(id)
     end for
     m.playerTitle.font = brandFont(52, "b")
@@ -99,15 +99,26 @@ sub setupPlayer()
 end sub
 
 ' What `item` is ({ kind, id, ext, title, subtitle, img, start, … }), from `start` seconds.
-sub play(item as object, overrideAttempt = invalid as dynamic)
-    if m.zone <> "video" then m.beforePlayer = m.zone
+' Core player timers stopped together whenever a playback (re)starts or fails outright (play/showPlayerError).
+sub plyStopCoreTimers()
     m.stallTimer.control = "stop"
     m.reconnectTimer.control = "stop"
     m.startTimer.control = "stop"
     m.epgTimer.control = "stop"
     m.guideEpgTimer.control = "stop"
-    stopPauseDimmer()
-    m.liveRecallNotice = ""
+end sub
+
+sub plyHideJumpPanels()
+    m.trackPanel.visible = false
+    m.guidePanel.visible = false
+    m.epDrawerPanel.visible = false
+    m.epPill.visible = false
+    m.skipIntroPill.visible = false
+    m.nextCountdown.visible = false
+end sub
+
+' Live only: the channel being left becomes the Recall target; this one becomes the last live channel.
+sub plyRememberLiveSwitch(item as object)
     if item.kind = "live"
         if m.lastLiveItem <> invalid and text(m.lastLiveItem.id) <> text(item.id)
             m.prevLiveItem = m.lastLiveItem
@@ -120,6 +131,10 @@ sub play(item as object, overrideAttempt = invalid as dynamic)
         saveLastLive(item)
         rememberRecentLive(item)
     end if
+end sub
+
+' A fresh playback: routes, counters and every jump panel back to their starting state.
+sub plyResetPlaybackState(item as object, overrideAttempt as dynamic)
     m.item = item
     if item.kind = "live" and m.sleepMinutes = -1 then m.sleepMinutes = 0
     m.attempts = attemptsFor(item, overrideAttempt)
@@ -144,14 +159,18 @@ sub play(item as object, overrideAttempt = invalid as dynamic)
     m.introSkipped = false
     m.nextAutoCancelled = false
     m.errorAltAttempt = invalid
-    m.trackPanel.visible = false
-    m.guidePanel.visible = false
-    m.epDrawerPanel.visible = false
-    m.epPill.visible = false
-    m.skipIntroPill.visible = false
-    m.nextCountdown.visible = false
+    plyHideJumpPanels()
     applyVideoZoom("normal")
     m.statsPanel.visible = (m.prefs <> invalid and m.prefs.stats = true)
+end sub
+
+sub play(item as object, overrideAttempt = invalid as dynamic)
+    if m.zone <> "video" then m.beforePlayer = m.zone
+    plyStopCoreTimers()
+    stopPauseDimmer()
+    m.liveRecallNotice = ""
+    plyRememberLiveSwitch(item)
+    plyResetPlaybackState(item, overrideAttempt)
     m.player.visible = true
     m.playerError.visible = false
     m.playerCenter.visible = false
@@ -179,16 +198,38 @@ function formatOf(ext as string) as string
     return ""
 end function
 
+function plyNormalizeBaseUrl(rawBase as string) as string
+    base = rawBase
+    while Right(base, 1) = "/"
+        base = Left(base, Len(base) - 1)
+    end while
+    if Instr(1, base, "://") = 0 then base = "http://" + base
+    return base
+end function
+
+' The relay/VPS attempt beside the direct one; invalid when a developer list is live (it has only the direct route).
+function plyServerAttemptFor(item as object, directUrl as string, fmt as string, ownList as boolean) as dynamic
+    if ownList
+        if item.kind <> "live" then return { url: directUrl + "?via=vps", format: fmt, how: "servidor", isDirect: false }
+        return invalid
+    end if
+    relay = m.server + "api/stream?u=" + esc(directUrl)
+    if item.kind = "live" then relay = relay + "&live=1"
+    return { url: relay, format: fmt, how: "servidor", isDirect: false }
+end function
+
+function plyRoutePrefFor(item as object) as string
+    if m.prefs = invalid then return "auto"
+    if item.kind = "live" then return text(m.prefs.liveRoute)
+    return text(m.prefs.vodRoute)
+end function
+
 ' Where to play from, respecting Settings (prefs) or an emergency override from playerError.
 function attemptsFor(item as object, overrideAttempt = invalid as dynamic) as object
     m.altAttempt = invalid
     l = currentList()
     if l = invalid then return []
-    base = text(l.servidor)
-    while Right(base, 1) = "/"
-        base = Left(base, Len(base) - 1)
-    end while
-    if Instr(1, base, "://") = 0 then base = "http://" + base
+    base = plyNormalizeBaseUrl(text(l.servidor))
     own = Instr(1, base, "/api/x/") > 0
     ext = text(item.ext)
     path = "movie"
@@ -201,14 +242,7 @@ function attemptsFor(item as object, overrideAttempt = invalid as dynamic) as ob
     if format = "" then return []
     direct = base + "/" + path + "/" + text(l.usuario) + "/" + text(l.senha) + "/" + text(item.id) + "." + ext
     directAttempt = { url: direct, format: format, how: "direto", isDirect: true }
-    serverAttempt = invalid
-    if own
-        if item.kind <> "live" then serverAttempt = { url: direct + "?via=vps", format: format, how: "servidor", isDirect: false }
-    else
-        relay = m.server + "api/stream?u=" + esc(direct)
-        if item.kind = "live" then relay = relay + "&live=1"
-        serverAttempt = { url: relay, format: format, how: "servidor", isDirect: false }
-    end if
+    serverAttempt = plyServerAttemptFor(item, direct, format, own)
     if overrideAttempt <> invalid
         if overrideAttempt.isDirect = true
             m.altAttempt = serverAttempt
@@ -217,10 +251,7 @@ function attemptsFor(item as object, overrideAttempt = invalid as dynamic) as ob
         end if
         return [overrideAttempt]
     end if
-    routePref = "auto"
-    if m.prefs <> invalid
-        if item.kind = "live" then routePref = m.prefs.liveRoute else routePref = m.prefs.vodRoute
-    end if
+    routePref = plyRoutePrefFor(item)
     if routePref = "direto"
         m.altAttempt = serverAttempt
         return [directAttempt]
@@ -456,6 +487,67 @@ sub onStartTimeout()
     showPlayerError("Esse vídeo não abriu. Pode ser um formato que esta Roku não toca, a rota escolhida ou a internet.")
 end sub
 
+sub plyHandlePlayingState()
+    m.startTimer.control = "stop"
+    stopPauseDimmer()
+    m.started = true
+    m.reconnecting = false
+    m.stallSeconds = 0
+    m.lastBufferPct = 0
+    showBuffering(false)
+    m.playerCenter.visible = false
+    paintPlayerInfo()
+    updateVodPrompts()
+    if m.statsPanel.visible then paintStats()
+    showOverlay(true)
+    if m.item.kind = "live" and supportsXtreamApi(currentList())
+        if epgCacheGet(text(m.item.id)) = invalid
+            m.epgTimer.control = "stop"
+            m.epgTimer.control = "start"
+        end if
+    end if
+end sub
+
+sub plyHandlePausedState()
+    m.playerCenter.uri = "pkg:/images/play_big.png"
+    m.playerCenter.visible = true
+    stopPauseDimmer()
+    m.pauseDimTimer.control = "start"
+    paintPlayerInfo()
+    showOverlay(false)
+end sub
+
+sub plyHandleBufferingState()
+    stopPauseDimmer()
+    if m.started and not m.reconnecting then m.rebufferCount = m.rebufferCount + 1
+    prefix = "Carregando…"
+    if m.recoverCount > 0 and m.reconnecting then prefix = "Reconectando (" + m.recoverCount.ToStr() + "/3)…"
+    showBuffering(true, prefix)
+    if m.statsPanel.visible then paintStats()
+end sub
+
+sub plyHandleFinishedState()
+    stopPauseDimmer()
+    if m.item.kind = "live"
+        if not m.started
+            failedAttempt()
+        else
+            m.attemptLog.push("o canal caiu")
+            recoverMidPlayback("O canal parou de transmitir. Tente de novo em instantes ou troque de canal.")
+        end if
+        return
+    end if
+    m.finishedHandled = true
+    d = m.video.duration
+    if d > 0 then rememberPlay(m.item, d, d)
+    n = m.item.nextEp
+    if n <> invalid and m.detailData <> invalid and n.si <> invalid and autoNextEnabled() and not m.nextAutoCancelled and m.sleepMinutes <> -1
+        playEpisode(n.si, n.ei, 0)
+    else
+        closePlayer()
+    end if
+end sub
+
 sub onVideoState()
     state = m.video.state
     if m.item = invalid
@@ -470,61 +562,16 @@ sub onVideoState()
         return
     end if
     if state = "playing"
-        m.startTimer.control = "stop"
-        stopPauseDimmer()
-        m.started = true
-        m.reconnecting = false
-        m.stallSeconds = 0
-        m.lastBufferPct = 0
-        showBuffering(false)
-        m.playerCenter.visible = false
-        paintPlayerInfo()
-        updateVodPrompts()
-        if m.statsPanel.visible then paintStats()
-        showOverlay(true)
-        if m.item.kind = "live" and supportsXtreamApi(currentList())
-            if epgCacheGet(text(m.item.id)) = invalid
-                m.epgTimer.control = "stop"
-                m.epgTimer.control = "start"
-            end if
-        end if
+        plyHandlePlayingState()
     else if state = "paused"
-        m.playerCenter.uri = "pkg:/images/play_big.png"
-        m.playerCenter.visible = true
-        stopPauseDimmer()
-        m.pauseDimTimer.control = "start"
-        paintPlayerInfo()
-        showOverlay(false)
+        plyHandlePausedState()
     else if state = "buffering"
-        stopPauseDimmer()
-        if m.started and not m.reconnecting then m.rebufferCount = m.rebufferCount + 1
-        prefix = "Carregando…"
-        if m.recoverCount > 0 and m.reconnecting then prefix = "Reconectando (" + m.recoverCount.ToStr() + "/3)…"
-        showBuffering(true, prefix)
-        if m.statsPanel.visible then paintStats()
+        plyHandleBufferingState()
     else if state = "error"
         stopPauseDimmer()
         failedAttempt()
     else if state = "finished"
-        stopPauseDimmer()
-        if m.item.kind = "live"
-            if not m.started
-                failedAttempt()
-            else
-                m.attemptLog.push("o canal caiu")
-                recoverMidPlayback("O canal parou de transmitir. Tente de novo em instantes ou troque de canal.")
-            end if
-            return
-        end if
-        m.finishedHandled = true
-        d = m.video.duration
-        if d > 0 then rememberPlay(m.item, d, d)
-        n = m.item.nextEp
-        if n <> invalid and m.detailData <> invalid and n.si <> invalid and autoNextEnabled() and not m.nextAutoCancelled and m.sleepMinutes <> -1
-            playEpisode(n.si, n.ei, 0)
-        else
-            closePlayer()
-        end if
+        plyHandleFinishedState()
     end if
 end sub
 
@@ -732,7 +779,7 @@ sub paintEpPill(nextW as integer)
     bg.height = 60
     lbl = m.epPill.createChild("Label")
     lbl.font = brandFont(24, "b")
-    if m.epPillFocused then lbl.color = "0x0A0A0FFF" else lbl.color = "0xEDEDF0FF"
+    lbl.color = hypFocusLabelColor(m.epPillFocused)
     lbl.text = "Episódios"
     lbl.translation = [26, 0]
     lbl.height = 60
@@ -772,7 +819,7 @@ sub paintNext()
     a.vertAlign = "center"
     b = m.nextPill.createChild("Label")
     b.font = brandFont(24, "b")
-    if m.nextFocused then b.color = "0x0A0A0FFF" else b.color = "0xEDEDF0FF"
+    b.color = hypFocusLabelColor(m.nextFocused)
     b.text = n.ep + "  ·  " + n.title
     b.translation = [Int(28 + a.boundingRect().width + 12), 0]
     b.height = 60
@@ -1097,7 +1144,7 @@ sub paintSkipIntro()
     bg.height = 60
     lbl = m.skipIntroPill.createChild("Label")
     lbl.font = brandFont(24, "b")
-    if m.skipIntroFocused then lbl.color = "0x0A0A0FFF" else lbl.color = "0xEDEDF0FF"
+    lbl.color = hypFocusLabelColor(m.skipIntroFocused)
     lbl.text = "Pular intro (+" + skipIntroSeconds().ToStr() + "s)"
     lbl.translation = [28, 0]
     lbl.height = 60
@@ -1423,7 +1470,7 @@ sub paintGuidePanel()
         lbl.height = 50
         lbl.horizAlign = "center"
         lbl.vertAlign = "center"
-        if ti = m.guideFilter then lbl.color = "0x0A0A0FFF" else lbl.color = "0xEDEDF0FF"
+        lbl.color = hypFocusLabelColor(ti = m.guideFilter)
         tw = Int(lbl.boundingRect().width + 44)
         if tw < 140 then tw = 140
         bg.width = tw
@@ -1601,7 +1648,7 @@ sub paintEpDrawer()
         lbl.height = 50
         lbl.horizAlign = "center"
         lbl.vertAlign = "center"
-        if si = m.epDrawerSeason then lbl.color = "0x0A0A0FFF" else lbl.color = "0xEDEDF0FF"
+        lbl.color = hypFocusLabelColor(si = m.epDrawerSeason)
         tw = Int(lbl.boundingRect().width + 36)
         if tw < 88 then tw = 88
         bg.width = tw
@@ -1873,36 +1920,121 @@ end function
 
 ' ---- The remote and leaving ----------------------------------------------------------------------------------------
 
-function playerKey(key as string) as boolean
-    if key = "options" then return false
-    if m.pauseDimmer <> invalid and m.pauseDimmer.visible
-        m.pauseDimmer.visible = false
-        if m.video.state = "paused"
-            m.playerCenter.uri = "pkg:/images/play_big.png"
-            m.playerCenter.visible = true
-            m.pauseDimTimer.control = "stop"
-            m.pauseDimTimer.control = "start"
+' A long pause dimmed the screen: any key but * ("options", already released below) only wakes it.
+function plyWakeFromPauseDimmer() as boolean
+    if m.pauseDimmer = invalid or not m.pauseDimmer.visible then return false
+    m.pauseDimmer.visible = false
+    if m.video.state = "paused"
+        m.playerCenter.uri = "pkg:/images/play_big.png"
+        m.playerCenter.visible = true
+        m.pauseDimTimer.control = "stop"
+        m.pauseDimTimer.control = "start"
+        showOverlay(false)
+    else
+        showOverlay(true)
+    end if
+    return true
+end function
+
+' The "next episode in Xs" card eats OK (go now) and Back (stay on the credits); other keys fall through.
+function plyNextCountdownKey(key as string) as boolean
+    if not m.nextCountdown.visible then return false
+    if key = "OK"
+        playNext()
+        return true
+    end if
+    if key = "back"
+        m.nextAutoCancelled = true
+        m.nextCountdown.visible = false
+        return true
+    end if
+    return false
+end function
+
+sub plyClearPillFocus()
+    m.skipIntroFocused = false
+    m.epPillFocused = false
+    m.nextFocused = false
+end sub
+
+sub plyPaintSkipAndNext()
+    paintSkipIntro()
+    paintNext()
+end sub
+
+' VOD up: climb from "A seguir" to Episodes to Pular intro, or open Opções when no pill has the focus.
+sub plyVodPillFocusUp()
+    if m.nextFocused and hasEpDrawer()
+        m.nextFocused = false
+        m.epPillFocused = true
+        plyPaintSkipAndNext()
+        showOverlay(false)
+    else if (m.nextFocused or m.epPillFocused) and canSkipIntro()
+        plyClearPillFocus()
+        m.skipIntroFocused = true
+        plyPaintSkipAndNext()
+        showOverlay(false)
+    else if m.skipIntroFocused or m.epPillFocused or m.nextFocused
+        plyClearPillFocus()
+        plyPaintSkipAndNext()
+        showOverlay(true)
+    else
+        openTrackPanel()
+    end if
+end sub
+
+' VOD down: the reverse climb, landing on the first pill that applies (intro, episodes, then next).
+sub plyVodPillFocusDown()
+    if not m.skipIntroFocused and not m.epPillFocused and not m.nextFocused
+        if canSkipIntro()
+            m.skipIntroFocused = true
+            showOverlay(false)
+        else if hasEpDrawer()
+            m.epPillFocused = true
+            showOverlay(false)
+        else if m.item.nextEp <> invalid
+            m.nextFocused = true
             showOverlay(false)
         else
             showOverlay(true)
         end if
-        return true
+        plyPaintSkipAndNext()
+    else if m.skipIntroFocused
+        m.skipIntroFocused = false
+        if hasEpDrawer()
+            m.epPillFocused = true
+            showOverlay(false)
+        else if m.item.nextEp <> invalid
+            m.nextFocused = true
+            showOverlay(false)
+        else
+            showOverlay(true)
+        end if
+        plyPaintSkipAndNext()
+    else if m.epPillFocused
+        m.epPillFocused = false
+        if m.item.nextEp <> invalid
+            m.nextFocused = true
+            showOverlay(false)
+        else
+            showOverlay(true)
+        end if
+        plyPaintSkipAndNext()
+    else
+        plyClearPillFocus()
+        plyPaintSkipAndNext()
+        showOverlay(true)
     end if
+end sub
+
+function playerKey(key as string) as boolean
+    if key = "options" then return false
+    if plyWakeFromPauseDimmer() then return true
     if m.playerError.visible then return errorKey(key)
     if m.epDrawerPanel.visible then return epDrawerKey(key)
     if m.trackPanel.visible then return trackKey(key)
     if m.guidePanel.visible then return guideKey(key)
-    if m.nextCountdown.visible
-        if key = "OK"
-            playNext()
-            return true
-        end if
-        if key = "back"
-            m.nextAutoCancelled = true
-            m.nextCountdown.visible = false
-            return true
-        end if
-    end if
+    if plyNextCountdownKey(key) then return true
     if key = "back"
         closePlayer()
         return true
@@ -1959,77 +2091,14 @@ function playerKey(key as string) as boolean
     else if key = "up"
         if live
             zap(-1)
-        else if m.nextFocused and hasEpDrawer()
-            m.nextFocused = false
-            m.epPillFocused = true
-            paintSkipIntro()
-            paintNext()
-            showOverlay(false)
-        else if (m.nextFocused or m.epPillFocused) and canSkipIntro()
-            m.nextFocused = false
-            m.epPillFocused = false
-            m.skipIntroFocused = true
-            paintSkipIntro()
-            paintNext()
-            showOverlay(false)
-        else if m.skipIntroFocused or m.epPillFocused or m.nextFocused
-            m.skipIntroFocused = false
-            m.epPillFocused = false
-            m.nextFocused = false
-            paintSkipIntro()
-            paintNext()
-            showOverlay(true)
         else
-            openTrackPanel()
+            plyVodPillFocusUp()
         end if
     else if key = "down"
         if live
             zap(1)
-        else if not m.skipIntroFocused and not m.epPillFocused and not m.nextFocused
-            if canSkipIntro()
-                m.skipIntroFocused = true
-                showOverlay(false)
-            else if hasEpDrawer()
-                m.epPillFocused = true
-                showOverlay(false)
-            else if m.item.nextEp <> invalid
-                m.nextFocused = true
-                showOverlay(false)
-            else
-                showOverlay(true)
-            end if
-            paintSkipIntro()
-            paintNext()
-        else if m.skipIntroFocused
-            m.skipIntroFocused = false
-            if hasEpDrawer()
-                m.epPillFocused = true
-                showOverlay(false)
-            else if m.item.nextEp <> invalid
-                m.nextFocused = true
-                showOverlay(false)
-            else
-                showOverlay(true)
-            end if
-            paintSkipIntro()
-            paintNext()
-        else if m.epPillFocused
-            m.epPillFocused = false
-            if m.item.nextEp <> invalid
-                m.nextFocused = true
-                showOverlay(false)
-            else
-                showOverlay(true)
-            end if
-            paintSkipIntro()
-            paintNext()
         else
-            m.skipIntroFocused = false
-            m.epPillFocused = false
-            m.nextFocused = false
-            paintSkipIntro()
-            paintNext()
-            showOverlay(true)
+            plyVodPillFocusDown()
         end if
     else
         showOverlay(true)
@@ -2073,12 +2142,7 @@ sub closePlayer()
     m.finishedHandled = false
     m.epPillFocused = false
     m.prebufferedKey = ""
-    m.trackPanel.visible = false
-    m.guidePanel.visible = false
-    m.epDrawerPanel.visible = false
-    m.epPill.visible = false
-    m.skipIntroPill.visible = false
-    m.nextCountdown.visible = false
+    plyHideJumpPanels()
     m.statsPanel.visible = false
     m.player.visible = false
     m.playerError.visible = false
@@ -2112,23 +2176,14 @@ function oppositeAttemptForError() as dynamic
 end function
 
 sub showPlayerError(reason as string)
-    m.startTimer.control = "stop"
-    m.stallTimer.control = "stop"
-    m.reconnectTimer.control = "stop"
-    m.epgTimer.control = "stop"
-    m.guideEpgTimer.control = "stop"
+    plyStopCoreTimers()
     stopPauseDimmer()
     m.pendingStart = false
     m.reconnecting = false
     m.video.control = "stop"
     showBuffering(false)
     m.overlay.visible = false
-    m.trackPanel.visible = false
-    m.guidePanel.visible = false
-    m.epDrawerPanel.visible = false
-    m.epPill.visible = false
-    m.skipIntroPill.visible = false
-    m.nextCountdown.visible = false
+    plyHideJumpPanels()
     m.statsPanel.visible = false
     m.errorText.text = reason
     m.errorAltAttempt = oppositeAttemptForError()

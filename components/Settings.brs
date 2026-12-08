@@ -151,26 +151,46 @@ function cleanupActionLabel(idx as integer) as string
     return "Restaurar padrões"
 end function
 
+function setRouteLabel(optVal as dynamic) as string
+    v = text(optVal)
+    if v = "direto" then return "Sempre Direto"
+    if v = "servidor" then return "Sempre Servidor (Relay)"
+    return "Automático (Direto - Servidor)"
+end function
+
+function setWatchdogLabel(optVal as dynamic) as string
+    v = text(optVal)
+    if v = "fast" then return "Agil (8s/14s)"
+    if v = "tolerant" then return "Tolerante (20s/30s)"
+    return "Equilibrado (12s/22s)"
+end function
+
+function setMaxBwLabel(optVal as dynamic) as string
+    bw = numberOf(optVal)
+    if bw = 10000 then return "10 Mbps"
+    if bw = 5000 then return "5 Mbps"
+    if bw = 2500 then return "2,5 Mbps"
+    return "Sem limite (Auto)"
+end function
+
+function setStartPageLabel(optVal as dynamic) as string
+    sp = text(optVal)
+    if sp = "live" then return "Ao vivo"
+    if sp = "movie" then return "Filmes"
+    if sp = "series" then return "Séries"
+    if sp = "lastLive" then return "Último canal"
+    return "Início"
+end function
+
+function setOnOffLabel(optVal as dynamic) as string
+    if isTrue(optVal) then return "Ativado"
+    return "Desativado"
+end function
+
 function settingsOptionLabel(key as string, optVal as dynamic) as string
-    if key = "liveRoute" or key = "vodRoute"
-        v = text(optVal)
-        if v = "direto" then return "Sempre Direto"
-        if v = "servidor" then return "Sempre Servidor (Relay)"
-        return "Automático (Direto - Servidor)"
-    end if
-    if key = "watchdog"
-        v = text(optVal)
-        if v = "fast" then return "Agil (8s/14s)"
-        if v = "tolerant" then return "Tolerante (20s/30s)"
-        return "Equilibrado (12s/22s)"
-    end if
-    if key = "maxBw"
-        bw = numberOf(optVal)
-        if bw = 10000 then return "10 Mbps"
-        if bw = 5000 then return "5 Mbps"
-        if bw = 2500 then return "2,5 Mbps"
-        return "Sem limite (Auto)"
-    end if
+    if key = "liveRoute" or key = "vodRoute" then return setRouteLabel(optVal)
+    if key = "watchdog" then return setWatchdogLabel(optVal)
+    if key = "maxBw" then return setMaxBwLabel(optVal)
     if key = "ua"
         if text(optVal) = "iptv" then return "Compatível IPTV"
         return "Padrão Roku"
@@ -186,14 +206,7 @@ function settingsOptionLabel(key as string, optVal as dynamic) as string
     if key = "overlaySec"
         return numberOf(optVal).ToStr() + "s"
     end if
-    if key = "startPage"
-        sp = text(optVal)
-        if sp = "live" then return "Ao vivo"
-        if sp = "movie" then return "Filmes"
-        if sp = "series" then return "Séries"
-        if sp = "lastLive" then return "Último canal"
-        return "Início"
-    end if
+    if key = "startPage" then return setStartPageLabel(optVal)
     if key = "parental"
         if m.parental <> invalid and m.parental.on = true then return "Ativado (Gerenciar)"
         return "Desativado (Configurar)"
@@ -202,10 +215,7 @@ function settingsOptionLabel(key as string, optVal as dynamic) as string
         if isTrue(optVal) then return "Exigir PIN"
         return "Desativado"
     end if
-    if key = "prebuffer" or key = "stats" or key = "autoNext"
-        if isTrue(optVal) then return "Ativado"
-        return "Desativado"
-    end if
+    if key = "prebuffer" or key = "stats" or key = "autoNext" then return setOnOffLabel(optVal)
     if key = "netTest"
         if m.netTestBusy = true then return "Testando…"
         return "Testar agora"
@@ -254,12 +264,11 @@ sub paintSettings()
         r.valLabel.translation = [x, 42]
         r.valLabel.width = w
         if focused
-            r.pillBg.uri = "pkg:/images/pill_sm.9.png"
-            r.valLabel.color = "0x0A0A0FFF"
+            if r.pillBg.uri <> "pkg:/images/pill_sm.9.png" then r.pillBg.uri = "pkg:/images/pill_sm.9.png"
         else
-            r.pillBg.uri = "pkg:/images/pill_glass_sm.9.png"
-            r.valLabel.color = "0xEDEDF0FF"
+            if r.pillBg.uri <> "pkg:/images/pill_glass_sm.9.png" then r.pillBg.uri = "pkg:/images/pill_glass_sm.9.png"
         end if
+        r.valLabel.color = hypFocusLabelColor(focused)
     end for
 end sub
 
@@ -320,25 +329,22 @@ sub runConnectionTest()
     paintSettings()
 end sub
 
+function setNetTestSideText(sideLabel as string, tsSpan as dynamic, statusCode as integer) as string
+    if statusCode > 0
+        ms = 0
+        if tsSpan <> invalid then ms = tsSpan.TotalMilliseconds()
+        return sideLabel + ": " + ms.ToStr() + " ms (OK)"
+    end if
+    return sideLabel + ": Falhou"
+end function
+
 sub onNetTestAnswer(side as string, status as integer, data as dynamic)
     if m.netTestBusy <> true then return
     if side = "direct"
-        ms = 0
-        if m.netTestDirectTs <> invalid then ms = m.netTestDirectTs.TotalMilliseconds()
-        if status > 0
-            m.netTestDirect = "Direto: " + ms.ToStr() + " ms (OK)"
-        else
-            m.netTestDirect = "Direto: Falhou"
-        end if
+        m.netTestDirect = setNetTestSideText("Direto", m.netTestDirectTs, status)
         m.netTestPendingCount = m.netTestPendingCount - 1
     else if side = "server"
-        ms = 0
-        if m.netTestServerTs <> invalid then ms = m.netTestServerTs.TotalMilliseconds()
-        if status > 0
-            m.netTestServer = "Servidor HypeTv: " + ms.ToStr() + " ms (OK)"
-        else
-            m.netTestServer = "Servidor HypeTv: Falhou"
-        end if
+        m.netTestServer = setNetTestSideText("Servidor HypeTv", m.netTestServerTs, status)
         m.netTestPendingCount = m.netTestPendingCount - 1
     end if
     if m.netTestPendingCount <= 0
@@ -396,6 +402,18 @@ sub onCleanupChosen()
     focusZone("settings")
 end sub
 
+' Where the current value sits in the card's option list (0 when it is not one of them).
+function setSettingValueIndex(vals as object, curVal as dynamic, isBoolFlag as boolean) as integer
+    for i = 0 to vals.Count() - 1
+        if isBoolFlag
+            if isTrue(vals[i]) = isTrue(curVal) then return i
+        else if text(vals[i]) = text(curVal)
+            return i
+        end if
+    end for
+    return 0
+end function
+
 sub cycleSetting(index as integer, viaOk = false as boolean)
     if index < 0 or index >= m.settingsSpecs.Count() then return
     if m.prefs = invalid then loadPrefs()
@@ -419,18 +437,7 @@ sub cycleSetting(index as integer, viaOk = false as boolean)
     end if
     vals = spec.values
     cur = m.prefs[spec.key]
-    curIndex = 0
-    for i = 0 to vals.Count() - 1
-        if spec.isBool = true
-            if isTrue(vals[i]) = isTrue(cur)
-                curIndex = i
-                exit for
-            end if
-        else if text(vals[i]) = text(cur)
-            curIndex = i
-            exit for
-        end if
-    end for
+    curIndex = setSettingValueIndex(vals, cur, spec.isBool = true)
     nextIndex = (curIndex + 1) mod vals.Count()
     m.prefs[spec.key] = vals[nextIndex]
     if spec.key = "startPage" and text(vals[nextIndex]) = "lastLive" and m.lastLiveMeta <> invalid

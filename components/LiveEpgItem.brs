@@ -11,7 +11,21 @@ sub init()
     m.panel.opacity = 0.55
     m.focused = false
     m.boundContent = invalid
+    m.epgClock = invalid
+    m.titleRawCache = invalid
+    m.titleCleanCache = ""
+    m.nowRawCache = invalid
+    m.nowCleanCache = ""
+    m.nextRawCache = invalid
+    m.nextCleanCache = ""
+    m.laidW = -1
+    m.laidH = -1
 end sub
+
+function epgClock() as object
+    if m.epgClock = invalid then m.epgClock = CreateObject("roDateTime")
+    return m.epgClock
+end function
 
 function fieldOf(c as dynamic, fieldName as string) as dynamic
     if c = invalid or not c.hasField(fieldName) then return invalid
@@ -32,7 +46,7 @@ end function
 
 function clockOfEpoch(ts as integer) as string
     if ts <= 0 then return ""
-    dt = CreateObject("roDateTime")
+    dt = epgClock()
     dt.FromSeconds(ts)
     dt.ToLocalTime()
     return Right("0" + dt.GetHours().ToStr(), 2) + ":" + Right("0" + dt.GetMinutes().ToStr(), 2)
@@ -72,12 +86,20 @@ sub show()
     c.observeField("epgNow", "onEpgChanged")
     c.observeField("epgNext", "onEpgChanged")
     c.observeField("isFav", "onFavChanged")
-    cleanTitle = sanitizeEpgText(c.title)
-    m.name.text = cleanTitle
+    ' Sanitizing is a pure function of the raw title: reuse the last result for the same raw text.
+    if c.title = m.titleRawCache
+        cleanTitle = m.titleCleanCache
+    else
+        cleanTitle = sanitizeEpgText(c.title)
+        m.titleRawCache = c.title
+        m.titleCleanCache = cleanTitle
+    end if
+    if m.name.text <> cleanTitle then m.name.text = cleanTitle
     posterUri = c.HDPosterUrl
-    m.logoFallback.text = cleanTitle
-    m.logoFallback.visible = (posterUri = "")
-    m.logo.uri = posterUri
+    if m.logoFallback.text <> cleanTitle then m.logoFallback.text = cleanTitle
+    logoFallbackVis = posterUri = ""
+    if m.logoFallback.visible <> logoFallbackVis then m.logoFallback.visible = logoFallbackVis
+    if m.logo.uri <> posterUri then m.logo.uri = posterUri
     paintFav()
     paintEpg()
     layout()
@@ -99,10 +121,26 @@ end sub
 
 sub paintEpg()
     if m.boundContent = invalid then return
-    nowTxt = strFieldOf(m.boundContent, "epgNow")
-    nextTxt = strFieldOf(m.boundContent, "epgNext")
-    if nowTxt <> "__loading__" then nowTxt = sanitizeEpgText(nowTxt)
-    nextTxt = sanitizeEpgText(nextTxt)
+    rawNow = strFieldOf(m.boundContent, "epgNow")
+    rawNext = strFieldOf(m.boundContent, "epgNext")
+    ' Same raw EPG text as last paint: the sanitized form cannot differ, so reuse it.
+    nowTxt = rawNow
+    if rawNow <> "__loading__"
+        if rawNow = m.nowRawCache
+            nowTxt = m.nowCleanCache
+        else
+            nowTxt = sanitizeEpgText(rawNow)
+            m.nowRawCache = rawNow
+            m.nowCleanCache = nowTxt
+        end if
+    end if
+    if rawNext = m.nextRawCache
+        nextTxt = m.nextCleanCache
+    else
+        nextTxt = sanitizeEpgText(rawNext)
+        m.nextRawCache = rawNext
+        m.nextCleanCache = nextTxt
+    end if
     sTs = intFieldOf(m.boundContent, "epgStart")
     eTs = intFieldOf(m.boundContent, "epgEnd")
     nTs = intFieldOf(m.boundContent, "epgNextStart")
@@ -133,8 +171,8 @@ sub paintEpg()
             m.untilLbl.visible = false
         end if
         if sTs > 0 and eTs > sTs
-            nowDt = CreateObject("roDateTime")
-            nowSec = nowDt.AsSeconds()
+            ' A fresh clock reads "now"; the shared epgClock() above was just set to the program's end by clockOfEpoch().
+            nowSec = CreateObject("roDateTime").AsSeconds()
             frac = (nowSec - sTs) / (eTs - sTs)
             if frac < 0 then frac = 0
             if frac > 1 then frac = 1
@@ -169,6 +207,9 @@ sub layout()
     w = m.top.width
     h = m.top.height
     if w <= 0 or h <= 0 then return
+    if w = m.laidW and h = m.laidH then return
+    m.laidW = w
+    m.laidH = h
     m.ring.translation = [0, 0]
     m.ring.width = w
     m.ring.height = h
