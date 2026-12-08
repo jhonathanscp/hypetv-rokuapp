@@ -32,7 +32,7 @@ sub layout()
     m.name.translation = [100, h / 2 - 40]
     m.name.width = w - 360
     m.about.translation = [100, h / 2 + 4]
-    m.about.width = w - 360
+    m.about.width = w - 320
     m.current.translation = [w - 200, (h - 30) / 2]
     m.current.width = 160
     m.dot.translation = [w - 200 + 160 - 96, (h - 10) / 2]

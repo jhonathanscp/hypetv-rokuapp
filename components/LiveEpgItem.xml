@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<component name="LiveEpgItem" extends="Group">
+    <interface>
+        <field id="itemContent" type="node" onChange="show" />
+        <field id="width" type="float" onChange="layout" />
+        <field id="height" type="float" onChange="layout" />
+        <field id="focusPercent" type="float" onChange="focus" />
+        <field id="itemHasFocus" type="boolean" onChange="focus" />
+        <field id="gridHasFocus" type="boolean" onChange="focus" />
+    </interface>
+    <script type="text/brightscript" uri="LiveEpgItem.brs" />
+    <script type="text/brightscript" uri="Fonts.brs" />
+    <children>
+        <Poster id="panel" uri="pkg:/images/panel.9.png" translation="[6,4]" opacity="0.55" />
+        <Poster id="logoBg" uri="pkg:/images/card.9.png" />
+        <Label id="logoFallback" horizAlign="center" vertAlign="center" wrap="true" maxLines="2" color="0x8F8F9AFF" />
+        <Poster id="logo" loadDisplayMode="scaleToFit" loadWidth="60" loadHeight="60" />
+        <Label id="name" maxLines="1" color="0xC8C8D0FF" />
+        <Label id="nowLbl" maxLines="1" color="0x9A9AA6FF" />
+        <Label id="untilLbl" horizAlign="right" maxLines="1" color="0x8F8F9AFF" visible="false" />
+        <Rectangle id="track" width="560" height="4" color="0xFFFFFF22" visible="false" />
+        <Rectangle id="fill" width="0" height="4" color="0xFF7F5CFF" visible="false" />
+        <Rectangle id="sep" width="2" height="56" color="0xFFFFFF18" visible="false" />
+        <Label id="nextHead" maxLines="1" color="0x8F8F9AFF" visible="false" />
+        <Label id="nextLbl" maxLines="1" color="0xC8C8D0FF" visible="false" />
+        <Poster id="favStar" uri="pkg:/images/icon_star.png" width="22" height="22" blendColor="0xFF7F5CFF" visible="false" />
+        <Poster id="ring" uri="pkg:/images/ring_panel.9.png" visible="false" />
+    </children>
+</component>

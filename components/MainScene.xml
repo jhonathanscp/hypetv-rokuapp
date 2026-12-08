@@ -21,6 +21,7 @@
     <script type="text/brightscript" uri="Detail.brs" />
     <script type="text/brightscript" uri="Player.brs" />
     <script type="text/brightscript" uri="Parental.brs" />
+    <script type="text/brightscript" uri="Settings.brs" />
     <script type="text/brightscript" uri="Account.brs" />
     <children>
         <Rectangle id="canvas" width="1920" height="1080" color="0x0A0A0FFF" />
@@ -30,7 +31,7 @@
 
         <!-- The title's picture: the right two thirds, fading into the page (one picture, hero_fade.png). -->
         <Group id="backdropGroup" translation="[576,0]" visible="false">
-            <Poster id="backdrop" width="1344" height="756" loadWidth="1280" loadHeight="720" loadDisplayMode="scaleToZoom" />
+            <Poster id="backdrop" width="1344" height="756" loadWidth="1344" loadHeight="756" loadDisplayMode="scaleToZoom" />
             <Poster id="heroFade" uri="pkg:/images/hero_fade.png" width="1344" height="756" />
         </Group>
 
@@ -95,6 +96,27 @@
                 <Label id="parentalNote" translation="[168,812]" width="900" color="0x9A9AA6FF" />
             </Group>
 
+            <!-- Configurações (Settings.brs) -->
+            <Group id="settingsPage" visible="false">
+                <Label id="settingsTitle" translation="[168,120]" color="0xEDEDF0FF" text="Configurações" />
+                <Label id="settingsCaption" translation="[168,192]" width="1360" color="0x9A9AA6FF" text="Ajustes salvos nesta Roku. Direita ou OK altera; Cima e Baixo deslizam." />
+                <Label id="settingsCounter" translation="[1552,192]" width="200" horizAlign="right" color="0xFF7F5CFF" />
+                <Group id="settingsViewport" translation="[152,236]" clippingRect="[0,0,1624,764]">
+                    <Group id="settingsScroll" translation="[16,14]">
+                        <Group id="settingsList" />
+                        <Group id="settingsInfo" translation="[0,1060]">
+                            <Poster uri="pkg:/images/panel.9.png" width="1584" height="164" />
+                            <Label id="settingsInfoTitle" translation="[36,20]" width="1512" color="0xEDEDF0FF" text="Dispositivo e armazenamento" />
+                            <Label id="settingsInfoVideo" translation="[36,68]" width="1512" color="0xC8C8D0FF" />
+                            <Label id="settingsInfoStorage" translation="[36,110]" width="1512" color="0x9A9AA6FF" />
+                        </Group>
+                    </Group>
+                </Group>
+                <Rectangle id="settingsScrollTrack" translation="[1784,250]" width="6" height="736" color="0xFFFFFF22" />
+                <Rectangle id="settingsScrollThumb" translation="[1784,250]" width="6" height="442" color="0xFF7F5CFF" />
+                <Label id="settingsNote" translation="[168,1014]" width="1584" color="0x9A9AA6FF" />
+            </Group>
+
             <!-- Início -->
             <Group id="home" visible="false">
                 <Group id="homeBody">
@@ -109,16 +131,51 @@
                 </Group>
             </Group>
 
-            <!-- Filmes / Séries / Ao vivo: the categories, then a category's titles -->
+            <!-- Filmes / Séries / Ao vivo: direct category pills + titles grid, with optional mosaic toggle -->
             <Group id="section" visible="false">
-                <Label id="sectionTitle" translation="[168,150]" color="0xEDEDF0FF" />
-                <Label id="sectionCaption" translation="[168,232]" width="1500" color="0x9A9AA6FF" />
-                <MarkupGrid id="mosaic" translation="[159,281]" itemComponentName="CategoryCard" numColumns="4" numRows="3"
+                <Label id="sectionTitle" translation="[168,126]" width="920" maxLines="1" color="0xEDEDF0FF" />
+                <Label id="sectionCaption" translation="[168,186]" width="1000" maxLines="1" color="0x9A9AA6FF" />
+                <Group id="sectionActions" translation="[1180,130]" visible="false" />
+                <RowList id="sectionCats" visible="false" translation="[168,224]" itemComponentName="SeasonItem" numRows="1"
+                    itemSize="[1656,60]" rowItemSize="[[260,60]]" rowItemSpacing="[[16,0]]" showRowLabel="[false]"
+                    drawFocusFeedback="false" rowFocusAnimationStyle="floatingFocus" />
+                <MarkupGrid id="mosaic" visible="false" translation="[159,281]" itemComponentName="CategoryCard" numColumns="4" numRows="3"
                     itemSize="[410,250]" itemSpacing="[10,10]" drawFocusFeedback="false"
                     vertFocusAnimationStyle="floatingFocus" />
-                <MarkupGrid id="titles" visible="false" translation="[168,290]" itemComponentName="CardItem" numColumns="7" numRows="2"
+                <MarkupGrid id="titles" visible="false" translation="[168,312]" itemComponentName="CardItem" numColumns="7" numRows="2"
                     itemSize="[212,396]" itemSpacing="[28,28]" drawFocusFeedback="false"
                     vertFocusAnimationStyle="floatingFocus" />
+                <MarkupGrid id="liveList" visible="false" translation="[162,300]" itemComponentName="LiveEpgItem" numColumns="1" numRows="7"
+                    itemSize="[1668,96]" itemSpacing="[0,8]" drawFocusFeedback="false"
+                    vertFocusAnimationStyle="floatingFocus" />
+                <Group id="vodHub" visible="false">
+                    <Group id="vodHubBody">
+                        <Label id="vodHubTitle" translation="[168,126]" width="920" maxLines="1" color="0xEDEDF0FF" />
+                        <Label id="vodHubCaption" translation="[168,184]" width="1200" maxLines="1" color="0x9A9AA6FF" />
+                        <Group id="vodHubPills" translation="[168,226]" />
+                        <Group id="vodTop10Group" translation="[0,302]" visible="false">
+                            <Label id="vodTop10Title" translation="[168,0]" maxLines="1" color="0xEDEDF0FF" />
+                            <Label id="vodTop10Sub" translation="[560,8]" width="900" maxLines="1" color="0x9A9AA6FF" />
+                            <RowList id="vodTop10Row" translation="[168,52]" itemComponentName="CardItem" numRows="1"
+                                itemSize="[1752,400]" rowItemSize="[[378,396]]" rowItemSpacing="[[28,0]]" showRowLabel="[false]"
+                                drawFocusFeedback="false" rowFocusAnimationStyle="floatingFocus" />
+                        </Group>
+                        <Group id="vodNewGroup" translation="[0,780]" visible="false">
+                            <Label id="vodNewTitle" translation="[168,0]" maxLines="1" color="0xEDEDF0FF" />
+                            <Label id="vodNewSub" translation="[420,8]" width="900" maxLines="1" color="0x9A9AA6FF" />
+                            <RowList id="vodNewRow" translation="[168,52]" itemComponentName="CardItem" numRows="1"
+                                itemSize="[1752,400]" rowItemSize="[[212,396]]" rowItemSpacing="[[24,0]]" showRowLabel="[false]"
+                                drawFocusFeedback="false" rowFocusAnimationStyle="floatingFocus" />
+                        </Group>
+                        <Group id="vodCatsGroup" translation="[0,1258]" visible="false">
+                            <Label id="vodCatsTitle" translation="[168,0]" maxLines="1" color="0xEDEDF0FF" text="Explorar por categoria" />
+                            <Label id="vodCatsSub" translation="[540,8]" width="900" maxLines="1" color="0x9A9AA6FF" />
+                            <MarkupGrid id="vodCatsGrid" translation="[159,52]" itemComponentName="CategoryCard" numColumns="4" numRows="3"
+                                itemSize="[410,250]" itemSpacing="[10,10]" drawFocusFeedback="false"
+                                vertFocusAnimationStyle="floatingFocus" />
+                        </Group>
+                    </Group>
+                </Group>
             </Group>
 
             <!-- Busca -->
@@ -130,10 +187,12 @@
                     itemSize="[99,99]" itemSpacing="[0,0]" drawFocusFeedback="false"
                     vertFocusAnimationStyle="floatingFocus" />
                 <Group id="keyActions" translation="[168,880]" />
-                <Label id="resultsTitle" translation="[840,150]" width="1000" height="88" vertAlign="center" color="0xEDEDF0FF" />
-                <MarkupGrid id="results" translation="[840,272]" itemComponentName="CardItem" numColumns="4" numRows="2"
+                <Label id="resultsTitle" translation="[840,150]" width="1000" height="64" vertAlign="center" color="0xEDEDF0FF" />
+                <Group id="searchFilters" translation="[840,224]" visible="false" />
+                <MarkupGrid id="results" translation="[840,296]" itemComponentName="CardItem" numColumns="4" numRows="2"
                     itemSize="[212,396]" itemSpacing="[28,28]" drawFocusFeedback="false"
                     vertFocusAnimationStyle="floatingFocus" />
+                <Group id="recentBox" translation="[840,272]" visible="false" />
             </Group>
 
             <!-- A title's page -->
@@ -181,17 +240,22 @@
         <!-- The player -->
         <Group id="player" visible="false">
             <Rectangle width="1920" height="1080" color="0x000000FF" />
-            <Video id="video" width="1920" height="1080" enableUI="false" />
+            <Group id="videoViewport" clippingRect="[0,0,1920,1080]">
+                <Group id="videoFrame" scaleRotateCenter="[960,540]" scale="[1.0,1.0]">
+                    <Video id="video" width="1920" height="1080" enableUI="false" />
+                </Group>
+            </Group>
             <Group id="overlay">
                 <Poster uri="pkg:/images/shade_top.png" width="1920" height="340" />
                 <Poster uri="pkg:/images/shade_bottom.png" translation="[0,660]" width="1920" height="420" />
                 <Label id="playerTitle" translation="[96,64]" width="1400" maxLines="1" color="0xEDEDF0FF" />
                 <Label id="playerSub" translation="[96,134]" width="1400" maxLines="1" color="0xC8C8D0FF" />
+                <Label id="playerEpg" translation="[96,174]" width="1440" maxLines="2" wrap="true" lineSpacing="4" color="0xC8C8D0FF" visible="false" />
                 <Label id="playerClock" translation="[1600,72]" width="224" horizAlign="right" color="0xC8C8D0FF" />
                 <Poster id="playerCenter" uri="pkg:/images/play_big.png" translation="[886,466]" width="148" height="148" visible="false" />
                 <Group id="vodBar">
                     <Label id="timeNow" translation="[96,852]" width="400" color="0xEDEDF0FF" />
-                    <Label id="timeEnd" translation="[1424,852]" width="400" horizAlign="right" color="0xC8C8D0FF" />
+                    <Label id="timeEnd" translation="[1024,852]" width="800" horizAlign="right" color="0xC8C8D0FF" />
                     <Rectangle id="seekTrack" translation="[96,906]" width="1728" height="8" color="0xFFFFFF40" />
                     <Rectangle id="seekFill" translation="[96,906]" width="0" height="8" color="0xFF7F5CFF" />
                     <Poster id="seekThumb" uri="pkg:/images/dot.png" translation="[82,896]" width="28" height="28" blendColor="0xEDEDF0FF" />
@@ -201,7 +265,49 @@
                     <Label id="liveLabel" translation="[28,0]" text="Ao vivo" color="0xEDEDF0FF" />
                 </Group>
                 <Group id="hints" translation="[96,962]" />
+                <Group id="epPill" visible="false" />
                 <Group id="nextPill" visible="false" />
+            </Group>
+            <Group id="pauseDimmer" visible="false">
+                <Rectangle width="1920" height="1080" color="0x000000C4" />
+                <Label id="pauseDimClock" translation="[0,452]" width="1920" horizAlign="center" color="0xEDEDF0CC" />
+                <Label id="pauseDimHint" translation="[0,548]" width="1920" horizAlign="center" color="0x9A9AA6CC" text="Pausado  ·  Aperte qualquer tecla para voltar" />
+            </Group>
+            <Group id="statsPanel" translation="[1216,176]" visible="false">
+                <Poster uri="pkg:/images/panel.9.png" width="608" height="264" opacity="0.92" />
+                <Label id="statsTitle" translation="[24,18]" width="560" color="0xFF7F5CFF" text="Diagnóstico do Stream" />
+                <Label id="statsBody" translation="[24,56]" width="560" height="192" wrap="true" maxLines="7" lineSpacing="4" color="0xEDEDF0FF" />
+            </Group>
+            <Group id="trackPanel" translation="[1180,320]" visible="false">
+                <Poster id="trackPanelBg" uri="pkg:/images/panel.9.png" width="644" height="404" opacity="0.96" />
+                <Label id="trackHeading" translation="[32,26]" width="580" color="0xEDEDF0FF" text="Opções" />
+                <Group id="trackRows" translation="[32,92]" />
+                <Label id="trackHint" translation="[32,352]" width="580" color="0x9A9AA6FF" text="OK ou Setas: alterar  ·  Voltar: fechar" />
+            </Group>
+            <Group id="skipIntroPill" visible="false" />
+            <Group id="nextCountdown" translation="[1260,690]" visible="false">
+                <Poster uri="pkg:/images/ring_panel.9.png" translation="[-9,-9]" width="582" height="142" />
+                <Poster uri="pkg:/images/panel.9.png" width="564" height="124" opacity="0.96" />
+                <Label id="nextCountTitle" translation="[24,16]" width="516" color="0xFF7F5CFF" />
+                <Label id="nextCountSub" translation="[24,52]" width="516" maxLines="1" color="0xEDEDF0FF" />
+                <Label id="nextCountHint" translation="[24,88]" width="516" color="0x9A9AA6FF" text="OK: assistir agora  ·  Voltar: cancelar" />
+            </Group>
+            <Group id="guidePanel" translation="[48,96]" visible="false">
+                <Poster uri="pkg:/images/panel.9.png" width="580" height="888" opacity="0.96" />
+                <Label id="guideTitle" translation="[28,24]" width="524" color="0xEDEDF0FF" text="Guia de canais" />
+                <Group id="guideTabs" translation="[28,74]" />
+                <Group id="guideRows" translation="[28,144]" />
+                <Rectangle id="guideEpgSep" translation="[28,726]" width="524" height="2" color="0xFFFFFF22" visible="false" />
+                <Label id="guideEpgNow" translation="[28,738]" width="524" maxLines="1" color="0xEDEDF0FF" visible="false" />
+                <Label id="guideEpgNext" translation="[28,774]" width="524" maxLines="1" color="0x9A9AA6FF" visible="false" />
+                <Label id="guideHint" translation="[28,840]" width="524" color="0x9A9AA6FF" text="OK: abrir  ·  Play/Amarelo: favoritar  ·  Voltar" />
+            </Group>
+            <Group id="epDrawerPanel" translation="[48,96]" visible="false">
+                <Poster uri="pkg:/images/panel.9.png" width="640" height="888" opacity="0.96" />
+                <Label id="epDrawerTitle" translation="[28,24]" width="584" maxLines="1" color="0xEDEDF0FF" text="Episódios" />
+                <Group id="epDrawerSeasons" translation="[28,74]" />
+                <Group id="epDrawerRows" translation="[28,144]" />
+                <Label id="epDrawerHint" translation="[28,840]" width="584" color="0x9A9AA6FF" text="OK: assistir  ·  Esq/Dir: temporada  ·  Voltar" />
             </Group>
             <Group id="buffering" visible="false">
                 <Poster id="playerSpinner" uri="pkg:/images/spinner.png" translation="[928,508]" width="64" height="64" scaleRotateCenter="[32,32]" />
@@ -219,16 +325,28 @@
         <Animation id="slide" duration="0.24" easeFunction="outCubic">
             <Vector2DFieldInterpolator id="slideMove" key="[0.0,1.0]" keyValue="[[0,0],[0,0]]" fieldToInterp="homeBody.translation" />
         </Animation>
+        <Animation id="settingsSlide" duration="0.2" easeFunction="outCubic">
+            <Vector2DFieldInterpolator id="settingsSlideMove" key="[0.0,1.0]" keyValue="[[16,14],[16,14]]" fieldToInterp="settingsScroll.translation" />
+        </Animation>
         <Animation id="spin" duration="0.9" repeat="true" easeFunction="linear">
             <FloatFieldInterpolator key="[0.0,1.0]" keyValue="[0.0,-6.2832]" fieldToInterp="spinner.rotation" />
             <FloatFieldInterpolator key="[0.0,1.0]" keyValue="[0.0,-6.2832]" fieldToInterp="playerSpinner.rotation" />
         </Animation>
         <Timer id="clockTimer" repeat="true" duration="20" />
         <Timer id="typing" repeat="false" duration="0.6" />
+        <Timer id="catSwitchTimer" repeat="false" duration="0.35" />
+        <Timer id="sectionEpgTimer" repeat="false" duration="0.35" />
         <Timer id="retry" repeat="false" duration="4" />
         <Timer id="overlayTimer" repeat="false" duration="4" />
         <Timer id="seekTimer" repeat="false" duration="0.7" />
         <Timer id="saveTimer" repeat="true" duration="15" />
         <Timer id="startTimer" repeat="false" duration="25" />
+        <Timer id="stallTimer" repeat="true" duration="2" />
+        <Timer id="reconnectTimer" repeat="false" duration="2" />
+        <Timer id="apiRetryTimer" repeat="false" duration="1" />
+        <Timer id="sleepTimer" repeat="true" duration="60" />
+        <Timer id="epgTimer" repeat="false" duration="1.5" />
+        <Timer id="guideEpgTimer" repeat="false" duration="0.4" />
+        <Timer id="pauseDimTimer" repeat="false" duration="120" />
     </children>
 </component>

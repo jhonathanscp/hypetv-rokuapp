@@ -99,6 +99,7 @@ sub accountNote(message as string, bad as boolean)
         m.connectNote.text = message
         if bad then m.connectNote.color = "0xFF8A8EFF" else m.connectNote.color = "0xC8C8D0FF"
     else if m.page = "lists"
+        m.listsNoteBad = bad
         m.listsNote.text = message
         if bad then m.listsNote.color = "0xFF8A8EFF" else m.listsNote.color = "0x9A9AA6FF"
     end if
@@ -230,7 +231,7 @@ sub mergeAccount(data as object)
     if type(marks) = "roAssociativeArray"
         for each id in marks
             v = marks[id]
-            if type(v) = "roArray" and v.Count() >= 3
+            if type(v) = "roArray" and v.Count() >= 3 and numberOf(v[1]) > 0
                 mine = m.episodeMarks[id]
                 mineAt = 0
                 if type(mine) = "roArray" and mine.Count() >= 3 then mineAt = numberOf(mine[2])
@@ -238,6 +239,7 @@ sub mergeAccount(data as object)
             end if
         end for
     end if
+    pruneEpisodeMarks(160)
     saveProgress()
     refreshContinue()
 end sub

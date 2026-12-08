@@ -44,39 +44,41 @@ O **HypeTv** é um cliente de streaming para dispositivos **Roku TV** voltado à
 
 ## 3. Estrutura de Diretórios
 
-O pacote extraído possui **105 arquivos** distribuídos na raiz e em 4 pastas:
+O pacote atual do canal possui **109 arquivos** distribuídos na raiz e em 4 pastas:
 
 ```text
 hypetv/
 ├── manifest                  # Metadados do canal Roku (1 arquivo)
 ├── source/                   # Ponto de entrada BrightScript (1 arquivo)
 │   └── main.brs              # Main(), loop roMessagePort e encerramento
-├── components/               # Cena única, lógica de páginas, Tasks e renderers (24 arquivos: 17 .brs, 7 .xml)
+├── components/               # Cena única, lógica de páginas, Tasks e renderers (27 arquivos: 19 .brs, 8 .xml)
 │   ├── MainScene.xml         # Árvore visual completa (1920×1080), animações, timers e inclusão dos scripts
-│   ├── MainScene.brs         # Inicialização, fila de rede (ask/askApi/onAnswer), menu lateral, foco e onKeyEvent
+│   ├── MainScene.brs         # Inicialização, fila de rede, cache LRU em RAM (m.apiCache), menu lateral, foco e onKeyEvent
 │   ├── JsonTask.xml / .brs   # Task thread HTTP/HTTPS assíncrona (roUrlTransfer)
-│   ├── Store.brs             # Persistência local (roRegistrySection "HypeTv"), progresso e headers de lista
-│   ├── Connect.brs           # Pareamento QR/código, digitação na TV, código dev e tela Suas listas
+│   ├── Store.brs             # Persistência local (roRegistrySection "HypeTv"), cota 16 KB, prefs, favoritos, progresso e headers
+│   ├── Connect.brs           # Pareamento QR/código, digitação na TV, código dev, Suas listas e status Xtream
 │   ├── Account.brs           # Login/logout da conta HypeTv e sincronização bidirecional de progresso
-│   ├── Parental.brs          # Controle parental por PIN (SHA-256), filtro local e header servidor
-│   ├── Home.brs              # Tela Início (hero, Continuar assistindo e fileiras do servidor)
-│   ├── Section.brs           # Seções Filmes/Séries/Ao vivo (mosaico + paginação) e tela Busca
-│   ├── Detail.brs            # Página de detalhes (filme/série, temporadas, episódios e autoplay)
-│   ├── Player.brs            # Reprodutor (Video), fallback direto→relay, seek, zapping e report de erros
-│   ├── Ui.brs                # Botões, metadados (makeFacts), diálogos de sistema e helpers JSON/URL
-│   ├── Fonts.brs             # Carregamento de fontes da marca (brandFont)
-│   ├── CardItem.xml / .brs   # Renderer de cards (modos poster, rank, wide e channel)
-│   ├── CategoryCard.xml/.brs # Renderer de card de categoria com leque de até 3 pôsteres
+│   ├── Parental.brs          # Controle parental por PIN (SHA-256), trava opcional de PIN, filtro local e header servidor
+│   ├── Settings.brs          # Tela Configurações (16 cards deslizantes: rotas, watchdog, banda HLS, autoplay, intro, overlay, tela inicial, parental, PIN, teste de rede, limpeza, info 4K e cota)
+│   ├── Home.brs              # Tela Início (hero, Continuar assistindo com remoção via *, Favoritos, fileiras e tela inicial configurável)
+│   ├── Section.brs           # Seções dinâmicas Filmes/Séries/Ao vivo (pílulas + Todos em Séries/Ao vivo + lista vertical EPG em Ao vivo + mosaico + ordem) e Busca com filtros
+│   ├── Detail.brs            # Página de detalhes (filme/série, temporadas, episódios, marcar como visto e autoplay)
+│   ├── Player.brs            # Reprodutor (Video), watchdog configurável, MaxBandwidth, EPG Xtream, gaveta de episódios, escurecedor de pausa, backoff, mini-guia, opções, Recall, término VOD, seek e report
+│   ├── Ui.brs                # Botões, metadados (makeFacts), diálogos de sistema, Base64/época Xtream e helpers JSON/URL
+│   ├── Fonts.brs             # Carregamento de fontes da marca com cache em memória (brandFont)
+│   ├── CardItem.xml / .brs   # Renderer de cards (modos poster, rank, wide, channel, channelPoster) com loadWidth/loadHeight estritos
+│   ├── CategoryCard.xml/.brs # Renderer de card de categoria com leque de até 3 pôsteres (120×180)
 │   ├── KeyItem.xml / .brs    # Renderer de tecla para teclados numéricos (dev/PIN) e alfanumérico (busca)
 │   ├── ListItem.xml / .brs   # Renderer de item da lista salva em Suas listas
-│   └── SeasonItem.xml / .brs # Renderer de pílula de temporada na página de detalhes
+│   ├── LiveEpgItem.xml/.brs  # Renderer de linha vertical (1668×96) com logo, barra de progresso/até HH:MM, A seguir e estrela de favorito em Ao vivo
+│   └── SeasonItem.xml / .brs # Renderer de pílula de temporada/categoria (Detail e Section)
 ├── fonts/                    # Tipografia e licenças (7 arquivos: 4 .ttf + 3 OFL-*.txt)
 │   ├── InstrumentSans-Regular.ttf
 │   ├── InstrumentSans-SemiBold.ttf
 │   ├── InstrumentSerif-Italic.ttf
 │   ├── FragmentMono-Regular.ttf
 │   └── OFL-*.txt
-└── images/                   # Assets gráficos, 9-patches (.9.png), ícones, splash e rankings (72 arquivos)
+└── images/                   # Assets gráficos, 9-patches (.9.png), ícones, splash e rankings (73 arquivos)
 ```
 
 ---
@@ -90,7 +92,7 @@ hypetv/
    - Define `m.server = "https://hypetvbr.com/"` (comentário indica substituição por `build.ts`).
    - Resolve todos os nós principais por `findNode`, configura o fundo `0x0A0A0FFF` e aplica a paleta escura aos diálogos de sistema via `RSGPalette` (`darkDialogs`).
    - Carrega estado persistido: `loadStore()` (`components/Store.brs`) e `loadAccountSession()` (`components/Account.brs`).
-   - Inicializa os módulos de página (`setupConnect`, `setupHome`, `setupSection`, `setupDetail`, `setupPlayer`, `setupParental`), constrói o menu lateral (`buildRail`) e inicia o relógio (`clockTimer` a cada 20 s → `tick`).
+   - Inicializa os módulos de página (`setupConnect`, `setupHome`, `setupSection`, `setupDetail`, `setupPlayer`, `setupParental`, `setupSettings`), constrói o menu lateral (`buildRail`) e inicia o relógio (`clockTimer` a cada 20 s → `tick`).
    - **Decisão inicial:** Se `m.lists.Count() = 0`, abre `showConnect(false)` (sem poder voltar). Caso contrário, executa `openList()`, que atualiza o chip da lista no topo, reseta `m.live = false` e `m.homeData = invalid`, reconstrói o menu lateral, abre a tela `Início` (`showHome`), coloca o foco nos botões do hero (`focusZone("hero")`) e dispara `syncDown()` em segundo plano (`components/Account.brs`).
 
 ```mermaid
@@ -104,7 +106,7 @@ flowchart TD
     G -- "ok = true" --> H["addLists() -> openList()"]
     D -- "Nao" --> H["openList()"]
     H --> I["showHome() + syncDown() em paralelo"]
-    I --> J["Navegacao via Menu Lateral (rail): Inicio, Busca, Filmes, Series, Ao vivo*, Parental, Suas listas"]
+    I --> J["Navegacao via Menu Lateral (rail): Atualizar catalogo, Inicio, Busca, Filmes, Series, Ao vivo*, (espaco), Configuracoes (incl. Parental), Suas listas"]
     J --> K["openDetail() (empilha m.stack) ou playChannel()"]
     K --> L["Player.play() (overlay Video)"]
     J -- "Back no Inicio/rail -> Sair" --> M["scene.exitApp = true -> encerra Main()"]
@@ -112,24 +114,34 @@ flowchart TD
 
 ### 4.2 Arquitetura SceneGraph e Escopo Único
 
-- **Cena monolítica (`components/MainScene.xml`):** Existe apenas uma `Scene`. Ela importa **11 arquivos `.brs`** diretamente no escopo da `MainScene` (`MainScene.brs`, `Fonts.brs`, `Ui.brs`, `Store.brs`, `Connect.brs`, `Home.brs`, `Section.brs`, `Detail.brs`, `Player.brs`, `Parental.brs`, `Account.brs`). Consequentemente, todos compartilham a variável de estado `m` e o mesmo namespace global de funções.
-- **Telas como `Group`s:** As páginas ficam dentro de `<Group id="pages">` e têm sua visibilidade alternada por `showPage(name)` (`components/MainScene.brs`): `connect`, `devcode`, `listsPage` (`name = "lists"`), `parentalPage` (`name = "parental"`), `home`, `section`, `search` e `detail`.
+- **Cena monolítica (`components/MainScene.xml`):** Existe apenas uma `Scene`. Ela importa **12 arquivos `.brs`** diretamente no escopo da `MainScene` (`MainScene.brs`, `Fonts.brs`, `Ui.brs`, `Store.brs`, `Connect.brs`, `Home.brs`, `Section.brs`, `Detail.brs`, `Player.brs`, `Parental.brs`, `Settings.brs`, `Account.brs`). Consequentemente, todos compartilham a variável de estado `m` e o mesmo namespace global de funções.
+- **Telas como `Group`s:** As páginas ficam dentro de `<Group id="pages">` e têm sua visibilidade alternada por `showPage(name)` (`components/MainScene.brs`): `connect`, `devcode`, `listsPage` (`name = "lists"`), `parentalPage` (`name = "parental"`), `settingsPage` (`name = "settings"`), `home`, `section`, `search` e `detail`.
 - **Camadas sobrepostas em `MainScene.xml`:**
-  - `backdropGroup`: Imagem de destaque nos dois terços direitos (`[576,0]`, `1344×756`) com gradiente `pkg:/images/hero_fade.png`, visível em `home` e `detail`.
+  - `backdropGroup`: Imagem de destaque nos dois terços direitos (`[576,0]`, `1344×756`, `loadWidth`/`loadHeight` `1344×756`) com gradiente `pkg:/images/hero_fade.png`, visível em `home` e `detail`.
   - `topBar`: Logo, relógio (`clock`) e pílula com o nome da lista ativa (`listChip`), ocultos em `connect` e `devcode`.
-  - `rail`: Menu lateral retrátil à esquerda (ícones quando fechado; painel `menu_panel.png` com rótulos e escurecimento da página para `opacity = 0.38` via `paintDim` quando `m.zone = "rail"`). O item *Ao vivo* só é inserido se `m.live = true` (sinalizado pela resposta de `inicio`).
+  - `rail`: Menu lateral retrátil à esquerda (ícones quando fechado; painel `menu_panel.png` com rótulos e escurecimento da página para `opacity = 0.38` via `paintDim` quando `m.zone = "rail"`). **Atualizar catálogo** fica no topo acima de `Início` (`y = 148`) e limpa `m.homeData`, `m.apiCache`, `m.epgCache`, `m.sectionAllCache` e `m.listStatusCache`. O item *Ao vivo* só é inserido se `m.live = true` (sinalizado pela resposta de `inicio`), mantendo espaçamento visual antes de `Configurações` (`y = 834`, que abriga o *Controle parental*) e `Suas listas` (`y = 928`).
   - `loading` / `status`: Spinner animado (`spin`) e label central para mensagens de estado e erro.
-  - `player`: Grupo de tela cheia (`Video` com `enableUI="false"`, `overlay` customizado, `buffering` e `playerError`).
+  - `player`: Grupo de tela cheia (`videoViewport` com `clippingRect="[0,0,1920,1080]"`, `videoFrame` escalonável contendo `Video` fixo em `1920×1080` com `enableUI="false"`, `overlay` customizado com `playerEpg` e `epPill`, `pauseDimmer`, `statsPanel` de diagnóstico, `trackPanel` de opções, `guidePanel` de mini-guia ao vivo com EPG, `epDrawerPanel` de episódios em séries, `skipIntroPill`, `nextCountdown`, `buffering` e `playerError`).
 - **Timers e animações declarados em `components/MainScene.xml`:**
   - `slide` (`0.24s` `outCubic`): Desliza `homeBody` ou `detailBody` verticalmente (`lift()` em `components/MainScene.brs`) ao navegar para `rows`, `seasons` ou `episodes`.
+  - `settingsSlide` (`0.2s` `outCubic`): Desliza `settingsScroll` verticalmente dentro de `settingsViewport` ao navegar pelas opções em `Configurações` (`scrollSettings()` em `components/Settings.brs`).
   - `spin` (`0.9s` loop linear): Gira `spinner` e `playerSpinner`.
   - `clockTimer` (`20s`, repetitivo): Atualiza hora local (`tick`).
   - `typing` (`0.6s`, único): Debounce da busca (`runSearch` em `components/Section.brs`).
+  - `catSwitchTimer` (`0.35s`, único): Continua declarado em `MainScene.xml`, mas não é mais iniciado; as categorias só mudam ao pressionar `OK` (`onCatSwitchFire` em `components/Section.brs`).
+  - `sectionEpgTimer` (`0.35s`, único): Debounce para carregar EPG curto (`Agora / A seguir`) dos canais visíveis na lista vertical de **Ao vivo** (`onSectionEpgTimerFire` em `components/Section.brs`).
   - `retry` (`4s`, único): Retentativa automática de código/polling na tela `connect` (`onRetry` → `connectRetry`).
-  - `overlayTimer` (`4s`, único): Oculta automaticamente o overlay do player quando em reprodução (`hideOverlay`).
+  - `overlayTimer` (`3s`/`4s`/`6s`/`8s` conforme `prefs.overlaySec`, único): Oculta automaticamente o overlay do player quando em reprodução (`hideOverlay`).
   - `seekTimer` (`0.7s`, único): Acumula saltos de seek antes de aplicar `m.video.seek` (`applySeek`).
   - `saveTimer` (`15s`, repetitivo): Salva posição de reprodução periodicamente (`savePosition`).
-  - `startTimer` (`25s`, único): Timeout de início de reprodução de cada tentativa (`onStartTimeout`).
+  - `startTimer` (`25s` no XML; ajustado dinamicamente conforme o perfil `prefs.watchdog` — `8s`/`12s`/`20s` Live e `14s`/`22s`/`30s` VOD — em `Player.brs`, único): Timeout de início de reprodução de cada tentativa (`onStartTimeout`).
+  - `stallTimer` (`2s`, repetitivo): Watchdog pós-início que detecta rebuffering travado ou congelamento de `position` (`8s`/`12s`/`18s` Live e `12s`/`18s`/`25s` VOD conforme `prefs.watchdog`) e dispara recuperação (`onStallTick`).
+  - `reconnectTimer` (`2s` no XML; ajustado para `1.5s`, `3.0s`, `5.0s`, único): Aplica backoff progressivo entre tentativas de reconexão (`onReconnectFire`).
+  - `apiRetryTimer` (`1s` / `2.5s`, único): Retry automático com backoff em falhas transitórias (`status = 0` ou `>= 500`) de requisições `GET` de catálogo (`onApiRetryFire` em `components/MainScene.brs`).
+  - `sleepTimer` (`60s`, repetitivo): Contagem regressiva do temporizador de desligamento do player (`onSleepTick` em `components/Player.brs`).
+  - `epgTimer` (`1.5s`, único): Busca assíncrona de EPG curto (`get_short_epg`) após estabilizar reprodução ao vivo (`onEpgTimerFire`).
+  - `guideEpgTimer` (`0.4s`, único): Debounce para busca de EPG do canal destacado ao navegar no `guidePanel` (`onGuideEpgTimerFire`).
+  - `pauseDimTimer` (`120s`, único): Ativa o escurecedor automático (`pauseDimmer`) após 2 minutos contínuos em pausa (`onPauseDimFire`).
 
 ### 4.3 Componentes Reutilizáveis (Item Renderers) e `ContentNode`
 
@@ -137,38 +149,42 @@ Todos os renderers estendem `Group`, incluem `Fonts.brs`, desativam o feedback n
 
 | Componente | Onde é usado | Modos / Campos extras em `ContentNode` | Comportamento |
 |---|---|---|---|
-| `CardItem` (`components/CardItem.xml` / `.brs`) | `rows` (Início), `titles` (Seção), `results` (Busca), `episodes` (Detalhe) | `mode` (`poster`, `rank`, `wide`, `channel`), `itemId`, `kind`, `ext`, `score`, `meta`, `rank`, `progress`, `pk`, `si`, `ei` | `poster` (2:3); `rank` exibe `rank_1..10.png` atrás da borda esquerda; `wide` (16:9) exibe barra de progresso; `channel` usa `scaleToFit` para logo de canal |
-| `CategoryCard` (`components/CategoryCard.xml` / `.brs`) | `mosaic` (Filmes/Séries/Ao vivo) | `title`, `ShortDescriptionLine1` (contagem), `groupId`, `posters` (até 3 URIs) | Exibe até 3 pôsteres em leque com escurecimento progressivo (`0xFFFFFFFF`, `0xB8B8BCFF`, `0x76767CFF`) |
+| `CardItem` (`components/CardItem.xml` / `.brs`) | `rows` (Início), `titles` (Seção), `results` (Busca), `episodes` (Detalhe) | `mode` (`poster`, `rank`, `wide`, `channel`, `channelPoster`), `itemId`, `kind`, `ext`, `score`, `meta`, `rank`, `progress`, `pk`, `si`, `ei` | `poster` (2:3, `212×318`); `rank` exibe `rank_1..10.png`; `wide` (16:9, `384×216`) exibe progresso; `channel` (`384×216`) e `channelPoster` (`212×318`) usam `scaleToFit` com `loadWidth`/`loadHeight` proporcionais |
+| `CategoryCard` (`components/CategoryCard.xml` / `.brs`) | `mosaic` (Filmes/Séries/Ao vivo) | `title`, `ShortDescriptionLine1` (contagem), `groupId`, `posters` (até 3 URIs) | Exibe até 3 pôsteres em leque (`120×180` com `loadWidth`/`loadHeight` estritos) e escurecimento progressivo (`0xFFFFFFFF`, `0xB8B8BCFF`, `0x76767CFF`) |
 | `KeyItem` (`components/KeyItem.xml` / `.brs`) | `pad` (Código dev), `pinPad` (PIN), `keys` (Busca) | `title`, `key`, `icon`, `white` (fundo branco para confirmar), `size` | Renderiza teclas alfanuméricas, numéricas ou de ação (`erase`, `check`) |
 | `ListItem` (`components/ListItem.xml` / `.brs`) | `listGrid` (Suas listas) | `title`, `description`, `current` (booleano), `icon` | Mostra nome da lista, host/usuário (ou `"Lista de desenvolvedor"`) e badge `"Em uso"` |
-| `SeasonItem` (`components/SeasonItem.xml` / `.brs`) | `seasons` (Detalhe de série) | `title`, `current` (booleano) | Pílula branca quando selecionada (`pill_sm.9.png`), translúcida caso contrário (`pill_glass_sm.9.png`) |
+| `LiveEpgItem` (`components/LiveEpgItem.xml` / `.brs`) | `liveList` (Ao vivo) | `epgNow`, `epgNext`, `epgStart`, `epgEnd`, `epgNextStart`, `isFav`, `itemId`, `kind`, `ext` | Linha horizontal (`1668×96`) com logo `60×60`, nome, programa atual, barra coral + `até HH:MM`, `A seguir` à direita e estrela de favorito reativa via `observeField` |
+| `SeasonItem` (`components/SeasonItem.xml` / `.brs`) | `seasons` (Detalhe), `sectionCats` (Seção) | `title`, `current` (booleano) | Pílula branca quando selecionada (`pill_sm.9.png`), translúcida caso contrário (`pill_glass_sm.9.png`), com truncamento em 1 linha |
 
 ### 4.4 Comunicação Assíncrona (Render Thread vs Task Thread)
 
 - **Confirmado (código):** Toda comunicação HTTP/HTTPS ocorre em `components/JsonTask.xml` / `components/JsonTask.brs` (nó `Task` executando `askServer()` em thread separada). Cada chamada em `components/MainScene.brs` → `ask(what, url, opts)` cria um novo `JsonTask`, atribui `tag = what + ":" + m.seq.ToStr()`, observa `done` em `onAnswer` e armazena a referência em `m.tasks[tag]` até a conclusão.
+- **Cache em RAM com TTL (`m.apiCache` em `components/MainScene.brs`):**
+  - Leituras `GET` iniciais de `secao` (`section`), `titulos` (`titles`, página `de=0`) e `titulo` (`detail`) usam cache LRU em memória (máx. **12 entradas**, TTL de **5 minutos** / `300 s`, **0 bytes** no `roRegistry`).
+  - Invalidado integralmente em `openList()`, ao alterar o controle parental (`saveParental()`) e ao acionar **Atualizar catálogo** (`refreshCatalog()` no `rail`).
 - **Descarte de respostas obsoletas (`onAnswer` em `components/MainScene.brs`):**
-  - Requisições com prefixo `acct-` (`components/Account.brs` → `askAccount`) são sempre entregues a `onAccountAnswer`, independentemente de mudança de tela.
-  - Todas as outras respostas são descartadas se `Val(parts[1]) <> m.seq`, **exceto** `what = "more"` (paginação infinita de categoria).
-  - `m.seq` é incrementado em `showPage`, `restorePage`, `openGroup`, `backToMosaic` e `runSearch`.
+  - Requisições com prefixo `acct-` (`components/Account.brs` → `askAccount`), `epg-` (`components/Player.brs`), `lstat-` (`components/Connect.brs`), `nettest-` (`components/Settings.brs`), `secall-` (`components/Section.brs`) e `hubfill-` (`components/Section.brs`) são despachadas diretamente aos seus respectivos módulos independentemente da trava padrão `m.seq`.
+  - Todas as outras respostas (incluindo `what = "more"`) são descartadas se `Val(parts[1]) <> m.seq`. Em falha de `more`, `m.titlesState.loading` é resetado para `false` permitindo nova tentativa via `retryFailed` (`OK`) ou rolagem.
+  - `m.seq` é incrementado em `showPage`, `restorePage`, `selectSectionCategory` e `runSearch`.
 
 ### 4.5 Navegação, Gerenciamento de Foco e Controle Remoto
 
 - **Controle centralizado por `m.zone` (`components/MainScene.brs` → `focusZone`):**
-  - Quando o foco vai para uma lista/grade (`rows`, `mosaic`, `titles`, `keys`, `results`, `seasons`, `episodes`, `pad`, `listGrid`, `pinPad`), `focusZone` chama `node.setFocus(true)`.
-  - Quando o foco vai para botões customizados, menu lateral ou player (`rail`, `hero`, `connectButtons`, `listButtons`, `parentalButtons`, `keyActions`, `detailButtons`, `video`), `focusZone` atribui o foco ao nó vazio `<Group id="remote" />` — o comentário em `MainScene.xml` e `MainScene.brs` explica que dar foco à própria `Scene` permitiria que listas abaixo dela continuassem capturando eventos direcionais.
+  - Quando o foco vai para uma lista/grade (`rows`, `mosaic`, `titles`, `liveList`, `vodTop10`, `vodNew`, `vodCats`, `sectionCats`, `keys`, `results`, `seasons`, `episodes`, `pad`, `listGrid`, `pinPad`), `focusZone` chama `node.setFocus(true)`.
+  - Quando o foco vai para botões customizados, menu lateral, configurações, ações/filtros, recentes ou player (`rail`, `hero`, `connectButtons`, `listButtons`, `parentalButtons`, `settings`, `vodHubPills`, `sectionActions`, `keyActions`, `searchFilters`, `recent`, `detailButtons`, `video`), `focusZone` atribui o foco ao nó vazio `<Group id="remote" />` — o comentário em `MainScene.xml` e `MainScene.brs` explica que dar foco à própria `Scene` permitiria que listas abaixo dela continuassem capturando eventos direcionais.
 - **Roteamento de teclas (`components/MainScene.brs` → `onKeyEvent`):**
   1. Ignora eventos com `press = false`.
   2. Se `m.zone = "video"` → delega tudo para `playerKey(key)` (`components/Player.brs`).
   3. Se `key = "back"` → executa `goBack()`.
   4. Se `m.zone = "rail"` → executa `railKey(key)`.
   5. Se `key = "OK"` e `m.failedAsk <> invalid` → executa `retryFailed()`.
-  6. Roteia pela página atual (`m.page`): `connectKey`, `devKey`, `listsKey`, `parentalKey`, `homeKey`, `sectionKey`, `searchKey`, `detailKey`.
+  6. Roteia pela página atual (`m.page`): `connectKey`, `devKey`, `listsKey`, `settingsKey`, `parentalKey`, `homeKey`, `sectionKey`, `searchKey`, `detailKey`.
 - **Fluxo do botão `Back` (`goBack` em `components/MainScene.brs`):**
   - `connect`: se `m.connectBack = true`, cancela polling (`stopConnect`) e reabre a lista atual (`openList`); caso contrário (1º acesso sem lista), retorna `false` para encerrar o app.
   - `devcode` → retorna para `showConnect(m.connectBack)`.
-  - `parental` com teclado de PIN aberto (`m.pinStep <> ""`) → fecha o PIN (`leavePin`).
+  - `parental` com teclado de PIN aberto (`m.pinStep <> ""`) → fecha o PIN (`leavePin`); quando aberto via `Configurações` (`m.parentalFromSettings = true`), `Back` retorna para `showSettings()`.
   - `detail` com histórico em `m.stack` → desempilha e restaura página/zona anterior (`restorePage`).
-  - `section` exibindo grade de títulos (`m.titles.visible`) → volta ao mosaico de categorias (`backToMosaic`).
+  - `section` exibindo o mosaico opcional (`m.mosaic.visible`) com categorias carregadas → retorna para a visão direta (`closeSectionMosaic`); em **Filmes** e **Séries** no modo de grade (`m.vodViewMode = "grid"`), `Back` fora do `rail` retorna para a vitrine (`showVodHub`).
   - Qualquer zona fora do menu → move foco para `rail`.
   - No `rail` fora do `Início` (`m.pageId <> "home"`) → limpa `m.stack`, abre `Início` mantendo foco no `rail`.
   - No `rail` em `Início` → exibe diálogo de confirmação *"Sair do HypeTv?"* (`Sair` define `m.top.exitApp = true`; `Ficar` mantém no `rail`).
@@ -205,8 +221,8 @@ sequenceDiagram
 - **Validação obrigatória (`checkLists`, `onChecked`):** Toda lista vinda do celular ou digitada na TV é verificada em `GET api/roku/lista/conferir` **antes** de ser gravada. Nota: `checkLists` envia apenas os headers de `lists[0]`; se passar, salva todo o array `m.pendingLists`. Em caso de erro, exibe *"Essa lista não abriu: <motivo>."* e gera um novo código se estiver na tela `connect`. (Listas recebidas por `api/dev` são gravadas diretamente sem passar por `conferir`.)
 - **Deduplicação e seleção (`addLists`, `useList`, `removeList` em `components/Store.brs`):**
   - Listas são deduplicadas pelo par `(servidor, usuario)`. Se já existir, substitui a entrada; se `nome` vier vazio, assume `"Minha lista"`. A primeira lista do lote passa a ser a ativa (`m.listIndex`).
-  - Na tela *Suas listas* (`listsKey` em `components/Connect.brs`), `OK` ativa a lista e recarrega o app; a tecla `*` (`options`) solicita confirmação e remove a lista junto com suas chaves de progresso (`p<listKey>` e `e<listKey>`). Se não restarem listas, redireciona para `showConnect(false)`.
-  - Listas cujo `servidor` contém `/api/x/k/` são exibidas com descrição `"Lista de desenvolvedor"` (`fillListGrid`).
+  - Na tela *Suas listas* (`listsKey` em `components/Connect.brs`), `OK` ativa a lista e recarrega o app; a tecla `*` (`options`) solicita confirmação (exigindo o PIN parental antes quando `m.parental.on = true` e `m.prefs.pinLock = true`) e remove a lista junto com suas chaves de progresso e favoritos (`p<listKey>`, `e<listKey>`, `f<listKey>`). Se não restarem listas, redireciona para `showConnect(false)`.
+  - Ao abrir *Suas listas*, listas com suporte a `player_api.php` (`supportsXtreamApi`, incluindo listas Xtream padrão e tentativas silenciosas via proxy `/api/x/k/` em listas `[dev]`) são consultadas em segundo plano (`fetchListsStatus`, cache em RAM `m.listStatusCache`), exibindo status (`Ativa`/`Expirada`/`Suspensa`), data de vencimento (`exp_date`) e conexões (`active_cons/max_connections telas`) quando retornados. Listas `[dev]` sem resposta de status permanecem apenas com `"Lista de desenvolvedor"`.
 
 ### 5.2 Conta HypeTv e Sincronização (`components/Account.brs`)
 - **Autenticação (`signIn`, `onAccountField`, `onSignedIn`, `signOut`, `accountGone`):**
@@ -228,62 +244,132 @@ sequenceDiagram
 - **Escopo:** Configuração global do dispositivo Roku (afeta todas as listas cadastradas).
 - **PIN:** Numérico de **4 dígitos** (`pinDone`). Ativar exige digitar e confirmar o PIN duas vezes (`new` → `again`); desativar (`off`) ou trocar (`change`) exige validar o PIN atual. O PIN é armazenado como hash SHA-256 hex com salt fixo `"hypetv-roku-pin:" + pin` (`components/Store.brs` → `pinHash`). Não há recuperação de PIN: a própria UI instrui o usuário a remover e reinstalar o aplicativo caso esqueça.
 - **Proteção contra duplo-OK (`parentalKey`):** Eventos `OK` são ignorados nos **400 ms** seguintes ao fechamento do teclado de PIN (`m.pinClosed.TotalMilliseconds() < 400`).
+- **Trava de PIN em Configurações e Remoção de Lista (`pinLockActive`, `requestPinGate`):** Quando `m.parental.on = true` e `m.prefs.pinLock = true`, abrir *Configurações* pelo `rail` ou tentar remover uma lista via `*` em *Suas listas* exige validar o PIN de 4 dígitos antes de prosseguir.
 - **Filtragem dupla:**
   1. **No servidor (Inferido por comentário):** Quando `m.parental.on = true`, `listHeaders` (`components/Store.brs`) envia o header `x-hypetv-parental: 1` em todas as chamadas `api/roku/lista/...`. Alterar o estado invalida `m.homeData` (`saveParental`) para forçar recarregamento do `Início`.
   2. **Local (`visibleProgress`, `isAdultText`):** Filtra a lista `Continuar assistindo` na Roku usando a regex case-insensitive `\b(adult[oa]?s?|xxx|porn\w*|er[oó]tic[oa]?s?|hentai|playboy)\b|\+ ?18\b|\b18 ?\+` sobre `p.title`.
 
 ### 5.4 Catálogo, Seções e Busca (`components/Home.brs`, `components/Section.brs`)
 - **Início (`components/Home.brs`):**
-  - Exibe `hero` (botão primário `Assistir` ou `Continuar` se houver progresso local + botão `Detalhes`), seguido pela fileira local `Continuar assistindo` (se houver itens visíveis) e pelas fileiras do servidor (`data.rows`).
+  - Exibe `hero` (botão primário `Assistir` ou `Continuar` se houver progresso local + botão `Detalhes`), seguido pelas fileiras locais `Continuar assistindo` e `Favoritos` (quando houver itens visíveis após o filtro parental) e pelas fileiras do servidor (`data.rows`).
+  - Pressionar `*` (`options`) sobre um item da fileira `Continuar assistindo` abre confirmação para removê-lo individualmente (`removeContinueItem` em `components/Store.brs`).
+  - Quando configurado em `Configurações` (`prefs.startPage <> "home"`), ao concluir o carregamento inicial do `Início` na abertura da lista (`openList(true)`), o app redireciona automaticamente para `Filmes`, `Séries`, `Ao vivo` ou retoma o `Último canal` salvo (`prefs.lastLive`).
   - Fileiras com `ranked = true` usam `CardItem` no modo `rank` (números `rank_1.png`..`rank_10.png`, largura `378×396`); demais usam `poster` (`212×396`) ou `channel` quando `kind = "live"`.
   - Se `hero` for `movie`, `Assistir`/`Continuar` inicia reprodução direta; se for `series`, abre a página de detalhes com `m.autoPlay = { first: true }` (`pressHero`).
   - O campo booleano `data.live` controla dinamicamente a presença do item **Ao vivo** no menu lateral (`fillHome`).
 - **Seções Filmes / Séries / Ao vivo (`components/Section.brs`):**
-  - Carrega mosaico de categorias (`secao?kind=<movie|series|live>`). A legenda exibe contagem formatada com separador de milhar por ponto (ex.: `18.240 filmes`) e distingue `"categorias"` (VOD) de `"pastas"` (`live`).
-  - Ao abrir uma categoria (`openGroup`), carrega a primeira página (`titulos?kind=...&grupo=...`). Para `live`, usa grade de 4 colunas (`384×294`, modo `channel`); para `movie`/`series`, 7 colunas (`212×396`, modo `poster`).
-  - **Paginação automática (`onTitleFocused`):** Dispara `ask("more", ...&de=<s.loaded>)` quando `m.titles.itemFocused >= s.loaded - 21` e `s.loaded < s.total`.
+  - **Vitrine Hub em `Filmes` e `Séries` (`vodHub` / `vodHubBody`):** ao abrir **Filmes** ou **Séries**, exibe primeiro o painel vitrine com:
+    1. **4 pílulas de atalho (`vodHubPills`):** **`Todos os filmes (N)` / `Todas as séries (N)`** (abre a grade completa `Todos` ordenada A–Z), **`Favoritos (N)`**, **`Recentes`** (abre a categoria mais recente ordenada por ano) e **`Categorias`** (desce direto para a grade de categorias).
+    2. **Fileira `Top 10 filmes da semana` / `Top 10 séries da semana` (`vodTop10Row`):** carrossel horizontal com os números grandes vazados (`CardItem` modo `rank`), preenchido via `m.homeData.rows` ou fallback em `m.vodHubCache[kind]`.
+    3. **Fileira `Filmes novos` / `Séries novas` (`vodNewRow`):** carrossel horizontal de lançamentos/novidades (`CardItem` modo `poster`).
+    4. **Bloco `Explorar por categoria` (`vodCatsGrid`):** grade 4×N de `CategoryCard` (`lift` vertical suave em `m.vodHubBody`); escolher uma categoria entra no modo grade (`openVodGrid`), e `Voltar` retorna à vitrine.
+  - **Visão direta em grade e lista vertical EPG (`sectionCats` + `titles` / `liveList`):** ao entrar por uma categoria/atalho em **Filmes**/**Séries**, exibe pílulas (`SeasonItem`) + grade `7` colunas `212×396` (`titles`); em **Ao vivo**, abre diretamente a lista vertical expandida em formato de **Guia EPG** (`liveList` com `LiveEpgItem`, `1668×96`), mostrando logo `60×60`, título do canal, programa atual, barra de progresso coral com `até HH:MM`, bloco `A seguir` à direita e estrela de favorito (`*` ou `Amarelo` para favoritar na hora), carregando EPG sob demanda (`sectionEpgTimer` `0,35 s`, janela de `8` canais visíveis, cache em RAM `m.epgCache` até 120 canais).
+  - **Pílulas fixas no Ao vivo (`fillLiveSection`, `liveBucketFor`) e virtuais em VOD:**
+    - Em **Ao vivo**, exibe pílulas horizontais com contagem nesta ordem: **`Todos`**, **`Favoritos`**, **`Recentes`** (até **20** canais assistidos nesta sessão em `m.recentLive`, apenas em RAM e limpo em `openList`) e, na sequência, apenas as categorias não vazias mapeadas por nome das pastas do provedor (`Eventos`, `Abertos`, `Esportes`, `Pay-per-view`, `Filmes e séries`, `Notícias`, `Infantil`, `Documentários`, `Variedades`, `Religiosos`, `24 horas`, `4K e H265`, `Adultos`; pastas que não se encaixam ficam apenas em `Todos`). Cada bucket usa cache em RAM `m.sectionAllCache["live|<bucket>"]` (até **800 itens**, ordem inicial **Padrão**).
+    - Em **Filmes**/**Séries**, quando existem itens do `kind` atual em `visibleFavorites()`, `"Favoritos"` (`id = "__fav__"`) aparece como primeira pílula carregando diretamente da memória sem chamada HTTP (atualizada também ao voltar de `Detalhe`).
+    - `"Todos"` (`id = "__all__"`) agrega e deduplica até **800 itens** de todas as pastas da seção em paralelo (`secall-`, até 6 requisições simultâneas, reutilizando `m.apiCache`, com cache em RAM `m.sectionAllCache[kind]`) e é exibido por padrão em ordem **A–Z** em **Séries** (`m.sectionSort = "az"`), enquanto **Ao vivo -> Todos** abre em **Padrão** (A-Z disponível no botão de ordenação).
+  - **Seleção inteligente inicial e memória por sessão (`pickInitialSectionCategory`):** prioriza a última categoria aberta na sessão (`m.lastSectionGroup[kind]`, limpa ao trocar de lista ou parental); em **Ao vivo**, sempre abre em **`Todos`** (índice 0) com **`Ordem: Padrão`** (o botão de ordenação alterna para A-Z).
+  - **Troca de categoria (`sectionCats`):** as categorias só mudam ao pressionar `OK`; focar uma pílula não carrega nada (`catSwitchTimer` não é mais iniciado) e `Baixo` apenas move o foco para a lista/grade da categoria atual.
+  - **Ações rápidas no topo (`sectionActions`):**
+    1. **Ordenação local (`Ordem: Padrão` / `Recentes` / `Nota` / `A-Z` em VOD; `Padrão` / `A-Z` em Live):** ordena em memória os itens já carregados via `SortBy` (em **Séries -> Todos** inicia em `A-Z`; em **Ao vivo** inicia em `Padrão`, salvo escolha manual do usuário na sessão via `m.sectionSortManual`).
+    2. **Ver categorias (`openSectionMosaic`, apenas VOD):** em **Filmes**/**Séries**, alterna opcionalmente para o mosaico de pastas (`CategoryCard`); escolher uma pasta no mosaico retorna à visão direta já naquela categoria, e `Back` fecha o mosaico voltando à visão direta. Em **Ao vivo**, esse botão fica oculto.
+  - **Paginação automática (`onTitleFocused` / `onLiveEpgFocused`):** Dispara `askApi("more", ...&de=<s.loaded>)` quando o foco se aproxima do fim carregado (desativada nas pílulas virtuais `Favoritos` e `Todos`). Caso o servidor retorne página vazia (`count = 0`), encerra a paginação definindo `s.total = s.loaded`.
   - Selecionar item `live` abre diretamente o player com zapping; `movie` ou `series` abre a página de detalhes (`openItem`).
 - **Busca (`components/Section.brs`):**
-  - Teclado em tela de 6×6 com `A–Z` e `1–9, 0` (convertidos para minúsculas ao digitar) mais botões `Espaço` e `Apagar`.
+  - Teclado em tela de 6×6 com `A–Z` e `1–9, 0` (convertidos para minúsculas ao digitar) mais botões `Espaço`, `Apagar` e `Limpar`.
   - Debounce de **0,6 s** (`m.typing` → `runSearch`). Exige pelo menos **2 caracteres** (`Len(q) < 2` limpa resultados).
+  - **Filtros locais por tipo (`searchFilters`):** acima de `results`, exibe pílulas **`Todos (N)`**, **`Filmes (N)`**, **`Séries (N)`** e **`Ao vivo (N)`** filtrando em memória `m.searchRawItems` sem novas chamadas HTTP (canais ao vivo exibidos no modo `channelPoster` para manter o mesmo porte de `poster`).
+  - **Buscas recentes na sessão (`recentBox`, zona `"recent"`):** Quando não há resultados carregados, exibe até **5 termos** recentemente pesquisados com sucesso na sessão atual (armazenados em `m.recentSearches`, apenas em memória, e limpos em `openList` ao trocar de lista), permitindo re-executar uma busca com `OK`.
 
 ### 5.5 Detalhes de Título e Séries (`components/Detail.brs`)
-- Filmes exibem metadados, elenco/direção (`Elenco: ... · Direção: ...`) e botões `Assistir` ou `Continuar` + `Do começo` (se houver entrada `m<id>` em `m.progress`).
-- Séries carregam temporadas em `seasons` e episódios em `episodes` (`showSeason`). O botão principal aponta para o episódio em andamento em `Continuar assistindo` (`s<id>`) ou para o primeiro episódio disponível (`firstEpisode`), exibindo rótulo `Assistir T<x> E<y>` / `Continuar T<x> E<y>`.
-- Na grade de episódios, um episódio com marca `mark[0] >= mark[1] * 0.95` recebe texto `"Visto"` e barra cheia (`progress = 1`); caso contrário exibe o tempo restante (`"faltam X min"` / `"faltam Xh YYmin"` via `leftOf` em `components/Ui.brs`).
+- Filmes exibem metadados, elenco/direção (`Elenco: ... · Direção: ...`) e botões `Assistir` ou `Continuar` + `Do começo` (se houver entrada `m<id>` em `m.progress`), além dos botões **`Favoritar`** / **`Nos favoritos`** e **`Marcar como visto`** (`markDetailTargetWatched`).
+- Séries carregam temporadas em `seasons` e episódios em `episodes` (`showSeason`). O botão principal aponta para o episódio em andamento em `Continuar assistindo` (`s<id>`) ou para o primeiro episódio disponível (`firstEpisode`), exibindo rótulo `Assistir T<x> E<y>` / `Continuar T<x> E<y>` (seguido por **`Favoritar`** / **`Nos favoritos`** e **`Marcar como visto`**; `m.autoPlay.first` não dispara automaticamente se o único botão no índice `0` for o de favoritos).
+- Na grade de episódios (`episodes`), pressionar `*` (`options`) sobre um episódio destacado marca-o imediatamente como visto (`rememberPlay(..., dur, dur)` + `syncUp()`). Um episódio com marca `mark[0] >= mark[1] * 0.95` recebe texto `"Visto"` e barra cheia (`progress = 1`); caso contrário exibe o tempo restante (`"faltam X min"` / `"faltam Xh YYmin"` via `leftOf` em `components/Ui.brs`).
 - Ao tocar um episódio (`playEpisode`), já calcula e anexa `item.nextEp` (próximo episódio da mesma temporada ou primeiro da temporada seguinte via `nextEpisode`).
 
 ### 5.6 Reprodução de Mídia (`components/Player.brs`)
 - **Formatos suportados (`formatOf`):** `m3u8` → `hls`; `mkv` → `mkv`; `mp4`, `m4v`, `mov` ou vazio `""` → `mp4`. Qualquer outra extensão retorna `""` e exibe erro imediato ao usuário sem tentar reproduzir. Canais `live` sempre forçam `ext = "m3u8"` (`hls`).
-- **Estratégia de fallback (`attemptsFor`):**
-  1. **Tentativa 1 (`direto`):** `<servidor>/<movie|series|live>/<usuario>/<senha>/<id>.<ext>`.
-  2. **Tentativa 2 (`servidor`):**
+- **Estratégia de fallback e preferências (`attemptsFor`, `components/Settings.brs`):**
+  1. **Tentativa direta (`direto`):** `<servidor>/<movie|series|live>/<usuario>/<senha>/<id>.<ext>`.
+  2. **Tentativa servidor (`servidor`):**
      - Se lista comum: `https://hypetvbr.com/api/stream?u=<esc(direto)>` (com `&live=1` se `kind = "live"`).
      - Se lista de desenvolvedor (`servidor` contém `/api/x/`) e **não** for `live`: `<direto>?via=vps`. (Listas dev `live` possuem apenas 1 tentativa.)
-- **Resiliência e recuperação (`onStartTimeout`, `onVideoState`, `failedAttempt`):**
-  - Cada tentativa tem **25 s** (`m.startTimer`) para atingir o estado `"playing"`. Se estourar o timeout sem iniciar, para o vídeo, registra falha e avança para a próxima tentativa.
-  - Se ocorrer erro após o início (`m.started = true`), tenta **1 vez** (`m.retriedMid`) reabrir a mesma tentativa a partir de `m.lastPosition`.
-  - Se um canal `live` emitir `state = "finished"`: antes de iniciar conta como falha de tentativa; depois de iniciado, reabre **1 vez** (`m.retriedMid`) e, se cair de novo, exibe erro.
-  - Retomada (`startAttempt`): se `start > 10` (e não for `live`), define `PlayStart = Int(start) - 3` (recua 3 segundos).
+  3. **Ordem definida em `Configurações` (`m.prefs.liveRoute` / `m.prefs.vodRoute`):** `auto` testa `direto` → `servidor`; `direto` tenta somente a rota direta; `servidor` tenta somente o relay/VPS (quando disponível).
+- **Configuração de transporte, `prebuffer` e `Video` node (`setupPlayer`, `launchAttempt`, `prebufferItem`):**
+  - Ativa `asyncStopSemantics = true` e `enableDecoderStats = true` defensivamente (`hasField`), além de observar `streamInfo` e `bufferingStatus`.
+  - Aguarda `state = "stopped"` (`m.pendingStart`) antes de iniciar nova tentativa.
+  - Em HLS, configura `SwitchingStrategy = "full-adaptation"` e aplica `MaxBandwidth` (em Kbps) quando configurado em `m.prefs.maxBw > 0`. Na rota direta, se `m.prefs.ua = "iptv"`, envia `HttpHeaders = ["User-Agent: Lavf/58.76.100"]`.
+  - **Fast Start (`prebufferItem` / `stopPrebuffer`):** quando `m.prefs.prebuffer = true`, a página `Detalhe` (`components/Detail.brs`) pré-carrega em segundo plano a tentativa primária do filme/episódio alvo (`control = "prebuffer"`). Ao pressionar `Assistir`/`Continuar`, `launchAttempt()` reutiliza o mesmo `ContentNode` sem reatribuição se chave e posição coincidirem; sair de `Detalhe` cancela o pré-carregamento.
+- **Resiliência e recuperação (`onStartTimeout`, `onStallTick`, `recoverMidPlayback`, `onVideoState`, `failedAttempt`):**
+  - Timeout inicial e watchdog configuráveis via perfil `m.prefs.watchdog`: **Ágil** (`8s`/`14s` start, `8s`/`12s` stall), **Equilibrado** (`12s`/`22s` start, `12s`/`18s` stall) e **Tolerante** (`20s`/`30s` start, `18s`/`25s` stall) entre Live e VOD. Antes de iniciar (`not m.started`), `onStartTimeout` avança para a próxima rota disponível.
+  - Watchdog pós-início (`m.stallTimer` a cada 2 s): se permanecer em `"buffering"` ou em `"playing"` com `position` congelada pelo limite do perfil escolhido, interrompe o vídeo e dispara `recoverMidPlayback`.
+  - Recuperação pós-início (`recoverMidPlayback`): executa até **3 reconexões** com backoff progressivo (**1,5 s → 3 s → 5 s** via `m.reconnectTimer`), alternando entre as rotas disponíveis em `m.attempts` e retomando da `m.lastPosition` em VOD. Se permanecer **45 s** contínuos em `"playing"` com avanço de posição, o contador `m.recoverCount` é resetado.
+  - Retomada (`launchAttempt`): se `start > 10` (e não for `live`), define `PlayStart = Int(start) - 3` (recua 3 segundos).
+- **Painel Opções (`openTrackPanel`, `trackKey`, `applyTrackSelection`) e Gaveta de Episódios (`openEpDrawer`, `epDrawerKey`):**
+  - Acessado durante o vídeo (Live ou VOD) por **`Azul` (`blue`)**, **`Direita` (`right`)** em canais ao vivo ou **`Cima` (`up`)** em VOD (quando nenhuma pílula inferior está focada), abre `trackPanel` diretamente na lista única de opções (sem abas de áudio/legendas; fecha com `Voltar` ou `Azul`, altera valores com `OK`, `Direita` ou `Esquerda`):
+    1. **Episódios (apenas em séries com `m.detailData`):** abre a gaveta lateral `epDrawerPanel`, permitindo trocar de temporada com `Esquerda`/`Direita`, navegar nos episódios (com indicador `dot` no atual e selo `Visto`) e iniciar outro episódio sem sair do player. Também acessível em VOD pela pílula **`Episódios`** (`epPill`) via `Baixo`.
+    2. **Temporizador (`cycleSleepTimer`):** `Desligado`, `15 min`, `30 min`, `60 min`, `90 min` via `sleepTimer` de `60s`, ou `"Fim do episódio"` em VOD.
+    3. **Tela (`applyVideoZoom`, `videoZoomModes`, `cycleVideoZoom`):** 2 modos seguros sem artefatos — `Normal (16:9)` (`[1.0, 1.0]`) e `Reduzido (90%)` (`[0.9, 0.9]`). Mantém o nó `Video` fixo em `1920×1080` e escala o container pai `videoFrame` centralizado (`scaleRotateCenter="[960,540]"`) dentro de `videoViewport` (`clippingRect="[0,0,1920,1080]"`), restaurando `"normal"` em `play()` e `closePlayer()`. *(Confirmado em TV real: escalas `> 1.0`, como zoom 110%/120%/21:9 ou esticar horizontal, geram artefatos visuais e distorção de cor no plano de vídeo em hardware da Roku TV; por isso, ampliações/zoom devem ser feitas nativamente via tecla `*` → **Configurações de imagem → Tamanho da imagem** da própria TV.)*
+    4. **Favoritos (`isCurrentFavorite`, `toggleCurrentFavorite`):** adiciona ou remove o canal/título atual dos favoritos locais.
+- **Mini-Guia de Canais Ao Vivo e EPG (`openGuidePanel`, `guideKey`, `fetchEpgForChannel`):**
+  - Em `live`, pressionar `Esquerda` abre o painel `guidePanel` à esquerda com abas **`Todos`** (canais de `m.zapList`) e **`Favoritos`** (canais ao vivo salvos localmente), permitindo trocar com `OK`, favoritar/remover o canal destacado com **`Play` ou `Amarelo` (`yellow`)** e fechar com `Voltar`.
+  - Para listas compatíveis (`supportsXtreamApi`, incluindo listas Xtream padrão e tentativa silenciosa em listas `[dev]` via `/api/x/k/`), consulta `action=get_short_epg&limit=2` via `JsonTask` (`1,5 s` após iniciar o canal e com debounce de `0,4 s` no Mini-Guia, cache LRU em RAM `m.epgCache` de até 120 canais / TTL 5 min, incluindo campos estruturados `nowTitle`/`nextTitle`/`nowStartTs`/`nowEndTs`/`nextStartTs` usados na lista `Ao vivo`), decodificando Base64 defensivamente (`decodeXtreamText`) e exibindo `"Agora: ..."` e `"A seguir: ..."` no overlay (`playerEpg`) e no rodapé do Mini-Guia (`guideEpgNow`/`guideEpgNext`, com fallback silencioso se o proxy não responder).
+- **Escurecedor Automático em Pausa (`pauseDimmer`, `pauseDimTimer`):**
+  - Após **120 s (2 minutos)** contínuos com `state = "paused"`, cobre o vídeo com camada escura (`0x000000C4`), relógio grande e aviso discreto. Qualquer tecla (exceto `*`) desperta o vídeo sem disparar play/seek acidental.
+- **Pular Intro e Contagem de Próximo Episódio (`canSkipIntro`, `updateVodPrompts`, `applySkipIntro`):**
+  - Em episódios de séries com duração `> 240 s`, quando `skipIntroSeconds() > 0` (`60s`/`85s`/`90s` configurável, padrão `85s`), a pílula **`Pular intro (+Xs)`** é exibida apenas junto com o overlay nos primeiros 5 minutos (**`0–300 s`**), sumindo em `overlayDuration()` s junto com a barra (`hideOverlay`); pressionar `▼` abre o overlay já focando a pílula e `OK` avança `+Xs` até no máximo `duration - 5`.
+  - Nos últimos **15 s** antes do término (`d > 60 s`, `autoNextEnabled() = true` e `sleepMinutes <> -1`), exibe o card `nextCountdown` (*"Próximo episódio em Xs"*), permitindo avançar imediatamente com `OK` ou cancelar o avanço automático com `Voltar`.
+- **Diagnóstico Técnico de Stream (`paintStats`, `statsPanel`):**
+  - Quando `m.prefs.stats = true`, exibe painel no canto superior direito com rota ativa, formato, saída HDMI e HDR (`deviceVideoCaps()`), codecs reais (`videoFormat`/`audioFormat`), bitrate alvo/medido (`streamInfo.streamBitrate`/`measuredBItrate`), status de buffer (`Buffer: OK` quando em `"playing"` com `0%` pendente, ou percentual atual), contagem de rebuffers, tentativas de reconexão e `decoderStats` (`frameDropCount`/`streamErrorCount`).
+- **Tela de erro (`showPlayerError`, `errorKey`):** Além de *"Tentar de novo"* e *"Voltar"*, exibe botão emergencial (*"Tentar via Servidor"* ou *"Tentar Direto"*) quando há rota alternativa disponível, permitindo testá-la naquela reprodução sem alterar `m.prefs`.
 - **Controles e HUD (`playerKey`, `seekBy`, `zap`):**
-  - `OK` / `play`: pausa/retoma (ou inicia próximo episódio se o botão *"A seguir"* estiver focado).
-  - `left` / `replay`: `-10 s`; `right`: `+10 s`; `rewind`: `-60 s`; `fastforward`: `+60 s`. Saltos acumulam e são aplicados após **0,7 s** (`seekTimer`), limitados entre `0` e `duration - 5`.
-  - Em `live`, `up` / `down` alternam ciclicamente entre os canais irmãos (`m.zapList`, capturada da fileira ou grade de origem; também funciona na tela de erro).
-  - Em VOD com `nextEp`, `down` foca a pílula *"A seguir"* e ao término natural (`state = "finished"`) reproduz o próximo episódio automaticamente.
+- **`*` (`options`):** sempre retorna `false` em `playerKey`, `guideKey`, `trackKey` e `epDrawerKey` para que o botão asterisco abra livremente as configurações nativas da Roku TV durante a reprodução.
+  - `OK` / `play`: pausa/retoma, aplica `Pular intro` se focado (`OK`), ou inicia próximo episódio quando `nextCountdown` ou *"A seguir"* estiver focado (`OK`).
+  - `Azul` (`blue`): abre/fecha o painel de Opções (`trackPanel`).
+  - `Amarelo` (`yellow`): adiciona/remove o título ou canal atual nos favoritos locais (`toggleCurrentFavorite`) e exibe `"Favorito"` no subtítulo do overlay.
+  - `left`: em `live`, abre o Mini-Guia de canais; em VOD, aplica `-seekStep()` s. `replay`: em `live`, executa **Canal Anterior (`Recall`)** alternando entre o canal atual e `m.prevLiveItem` (ou exibe `"Sem canal anterior"` no overlay); em VOD, aplica `-seekStep()` s. `right`: em `live`, abre o painel Opções; em VOD, aplica `+seekStep()` s (`10 s`, `15 s` ou `30 s` configurados em `Configurações`). `rewind`: `-60 s`; `fastforward`: `+60 s`. Saltos acumulam e são aplicados após **0,7 s** (`seekTimer`), limitados entre `0` e `duration - 5`.
+  - Em VOD com duração conhecida (`d > 0`), `paintBar()` exibe ao lado da duração total o horário estimado de término (`Termina às HH:MM` via `endClockOf`), atualizado em tempo real por `onVideoPosition()` e `seekBy()`.
+  - Em `live`, `up` / `down` alternam ciclicamente entre os canais irmãos (`m.zapList`, capturada da fileira/grade de origem ou atualizada ao selecionar canal pela aba `Favoritos` do Mini-Guia; também funciona na tela de erro).
+  - Em VOD, `down` abre o overlay focando `Pular intro (+85s)` (quando elegível nos primeiros `300 s` via `canSkipIntro`) e, na sequência, a pílula *"A seguir"* (quando há `nextEp`); `up` retorna o foco das pílulas ou, quando nenhuma está focada, abre o painel Opções. Ao término natural (`state = "finished"`), marca `m.finishedHandled = true` (evitando disparo duplicado em `closePlayer`) e reproduz o próximo episódio automaticamente (exceto se cancelado ou se o Sleep Timer estiver em `"Fim do episódio"`).
 - **Mapeamento de erros e telemetria (`explain`, `scrub`, `reportFailure`):**
-  - Traduz erros que contenham `404`, `403`/`401`/`458` (conta vencida ou limite de telas) e `codec`/`unsupported`/`decod`.
-  - Antes de enviar a falha para `POST api/report`, `scrub()` substitui `usuario` e `senha` (quando tiverem mais de 2 caracteres) por `"-"` nas mensagens de tentativa, enviando também `ua: "Roku " + di.GetModel()`.
+  - Traduz erros que contenham `404`, `403`/`401`/`458` (conta vencida ou limite de telas) e `codec`/`unsupported`/`decod` (incluindo aviso específico caso `deviceVideoCaps()` indique ausência de decodificação HEVC para 4K).
+  - Antes de enviar a falha para `POST api/report`, `scrub()` substitui `usuario` e `senha` (tanto literais quanto *percent-encoded* via `esc()`, exceto `"-"`) por `"-"` nas mensagens de tentativa, enviando também `ua: "Roku " + di.GetModel()`.
 
-### 5.7 Progresso e "Continuar Assistindo" (`components/Store.brs` → `rememberPlay`)
-- Canais `live` nunca são gravados; posições inválidas ou `d <= 0` são ignoradas.
-- **Critério de conclusão:** `ended = (t >= d * 0.95) or (d - t < 90)`.
-- Para `series`, sempre atualiza `m.episodeMarks[item.id]` com `[d, d, nowSeconds()]` (se concluído) ou `[t, d, nowSeconds()]`, limitando o mapa a **160 episódios**.
-- A chave em `m.progress` é `"m" + id` (filme) ou `"s" + sid` (série).
-- **Inclusão em `Continuar assistindo`:**
-  - Se `not ended` e `t >= 20`, insere no topo com `title` truncado em 70 caracteres.
-  - Se `ended` e for `series` com `item.nextEp <> invalid`, insere no topo apontando para o próximo episódio com `t = 0, d = 0` (exibido como `"Próximo episódio"` em `addContinue` de `components/Home.brs`).
-  - Se `ended` em filme ou último episódio da série, o item sai de `Continuar assistindo`.
-- Lista limitada a **14 entradas**, salva a cada **15 s** durante a reprodução (`saveTimer`), ao sair do player (`closePlayer`) e ao finalizar (`onVideoState`). Em seguida chama `syncUp()`.
+### 5.7 Progresso, Favoritos Locais e "Continuar Assistindo" (`components/Store.brs`)
+- **Progresso (`rememberPlay`):**
+  - Canais `live` nunca são gravados; posições inválidas ou `d <= 0` são ignoradas.
+  - **Critério de conclusão:** `ended = (t >= d * 0.95) or (d - t < 90)`.
+  - Para `series`, sempre atualiza `m.episodeMarks[item.id]` com `[d, d, nowSeconds()]` (se concluído) ou `[t, d, nowSeconds()]`, limitando o mapa a **160 episódios** com poda LRU por `at` (`pruneEpisodeMarks`).
+  - A chave em `m.progress` é `"m" + id` (filme) ou `"s" + sid` (série).
+  - **Inclusão em `Continuar assistindo`:**
+    - Se `not ended` e `t >= 20`, insere no topo com `title` truncado em 70 caracteres.
+    - Se `ended` e for `series` com `item.nextEp <> invalid`, insere no topo apontando para o próximo episódio com `t = 0, d = 0` (exibido como `"Próximo episódio"` em `addContinue` de `components/Home.brs`).
+    - Se `ended` em filme ou último episódio da série, o item sai de `Continuar assistindo`.
+  - Lista limitada a **14 entradas**, salva a cada **15 s** durante a reprodução (`saveTimer`), ao sair do player (`closePlayer`) e ao finalizar (`onVideoState`). Em seguida chama `syncUp()`.
+- **Favoritos locais (`toggleFavorite`, `visibleFavorites`):**
+  - Disponível em `Detalhe` (`Favoritar` / `Nos favoritos`), no painel `Opções` do player (`Azul` / `Direita` em Live / `Cima` em VOD), pelo atalho direto `Amarelo` durante a reprodução e no Mini-Guia de canais (`Play` ou `Amarelo`).
+  - Na fileira `Favoritos` do `Início` (`components/Home.brs`), canais ao vivo usam o modo `channelPoster` de `CardItem`, exibindo o logo em `scaleToFit` dentro de cards com o mesmo tamanho 2:3 (`212×318`) dos filmes e séries.
+  - Armazenado localmente por lista na chave `f<listKey>` (máximo **20 itens**, `title` truncado em 48 caracteres e `img` compactado sem o prefixo `m.server` via `compactImg`). Também passa pelo filtro parental `isAdultText` ao exibir em `Início` e no Mini-Guia.
+
+### 5.8 Configurações (`components/Settings.brs`, `components/Store.brs`)
+- Acessível pelo menu lateral (`rail`, protegido por PIN quando `Controle parental` e `Proteção com PIN` estiverem ativos), apresenta um painel deslizante vertical (`settingsViewport` com `clippingRect="[0,0,1624,764]"`, animação `settingsSlide` via `scrollSettings()`, contador `X de 16` e barra proporcional `settingsScrollThumb`) com cards ampliados e armazena preferências globais na chave `prefs` do `roRegistry` (`loadPrefs`, `savePrefs`):
+  - **Rota de TV ao Vivo:** `Automático (Direto - Servidor)` (`"auto"`), `Sempre Direto` (`"direto"`), `Sempre Servidor (Relay)` (`"servidor"`).
+  - **Rota de Filmes e Séries (VOD):** mesmas 3 opções (`"auto"`, `"direto"`, `"servidor"`).
+  - **Perfil de Estabilidade (Watchdog):** `Agil (8s/14s)` (`"fast"`), `Equilibrado (12s/22s)` (`"balanced"`), `Tolerante (20s/30s)` (`"tolerant"`).
+  - **Qualidade / Limite de Banda HLS (`MaxBandwidth`):** `Sem limite (Auto)` (`0`), `10 Mbps` (`10000`), `5 Mbps` (`5000`), `2,5 Mbps` (`2500`).
+  - **User-Agent (Rota Direta):** `Padrão Roku` (`"roku"`) ou `Compatível IPTV` (`"iptv"`).
+  - **Avanço e Retrocesso (Passo de Seek):** `10`, `15` ou `30` segundos.
+  - **Próximo Episódio Automático (`autoNext`):** `Ativado` (`true`) ou `Desativado` (`false`).
+  - **Salto do Pular Intro (`skipIntroSec`):** `Desativado` (`0`), `60s`, `85s`, `90s`.
+  - **Tempo da Barra do Player (`overlaySec`):** `3s`, `4s`, `6s`, `8s`.
+  - **Início Rápido (Fast Start):** `Ativado` (`true`) ou `Desativado` (`false`).
+  - **Tela Inicial ao Abrir o App (`startPage`):** `Início` (`"home"`), `Ao vivo` (`"live"`), `Filmes` (`"movie"`), `Séries` (`"series"`), `Último canal` (`"lastLive"`, persistindo `lastLive` compacto apenas quando selecionado).
+  - **Controle Parental (`parental`):** atalho que abre o gerenciamento do PIN de 4 números e bloqueio de conteúdo adulto (`showParental(true)`), retornando para `Configurações` ao pressionar `Voltar`.
+  - **Proteção com PIN (`pinLock`):** `Desativado` (`false`) ou `Exigir PIN` (`true`) para abrir `Configurações` e remover listas em `Suas listas`.
+  - **Diagnóstico Técnico no Player (Stats):** `Ativado` (`true`) ou `Desativado` (`false`).
+  - **Testar Conexão (Direto vs Servidor):** executa duas requisições paralelas via `JsonTask` (`nettest-direct` e `nettest-server`, timeout `8s`) medindo latência em ms (`roTimespan`).
+  - **Limpeza Seletiva e Restauração:** `Direita` alterna entre *Limpar Continuar assistindo*, *Limpar marcas de episódios*, *Limpar cache em memória* e *Restaurar padrões*; `OK` solicita confirmação.
+- Exibe bloco informativo somente leitura com saída HDMI, suporte a hardware HEVC e HDR (`deviceVideoCaps()`) e consumo estimado do `roRegistry` (`KB / 16 KB`).
 
 ---
 
@@ -312,6 +398,8 @@ URL base configurada em `components/MainScene.brs` (`init`): `https://hypetvbr.c
 | 17 | `<servidor>/<movie\|series\|live>/<usuario>/<senha>/<id>.<ext>` | Via nó `Video` (`ca-bundle.crt`) | Fluxo de mídia (`hls`, `mkv`, `mp4`) direto no painel Xtream | **Confirmado:** `components/Player.brs` (`attemptsFor`) |
 | 18 | `GET api/stream?u=<esc(direto)>[&live=1]` ou `<direto>?via=vps` | Via nó `Video` (`ca-bundle.crt`) | Relay de mídia no servidor HypeTv (ou bypass de CDN em listas dev VOD) | **Confirmado:** `components/Player.brs` (`attemptsFor`) · **Inferido:** `server/filmcdn.ts` |
 | 19 | URI relativa de imagem (ex.: `api/img?u=...`) | Via nó `Poster` (`picture()`) | Imagem resolvida como `m.server + uri`; URLs `http*` são mantidas como estão | **Confirmado:** `components/Ui.brs` (`picture`) · **Inferido:** endpoint `api/img` citado em comentário |
+| 20 | `GET <servidor>/player_api.php?username=<esc>&password=<esc>` | Credenciais na query (`supportsXtreamApi`: padrão e tentativa `[dev]`) · timeout 10s | `user_info: { status, exp_date, active_cons, max_connections }` (status em *Suas listas* e teste de latência) | **Confirmado:** `components/Connect.brs` (`fetchListsStatus`, `onListStatusAnswer`), `components/Settings.brs` (`runConnectionTest`) |
+| 21 | `GET <servidor>/player_api.php?...&action=get_short_epg&stream_id=<id>&limit=2` | Credenciais na query (`supportsXtreamApi`: padrão e tentativa `[dev]`) · timeout 8s | `epg_listings: [{ title, start_timestamp, stop_timestamp, start, end }]` (`title` decodificado de Base64 quando aplicável) | **Confirmado:** `components/Player.brs` (`fetchEpgForChannel`, `onEpgAnswer`), `components/Ui.brs` (`decodeXtreamText`) |
 
 > **Nota sobre encoding de headers (`components/Store.brs` → `listHeaders` / `components/Ui.brs` → `esc`):** Todos os valores de `x-hypetv-servidor`, `x-hypetv-usuario` e `x-hypetv-senha` são codificados com *percent-encoding* via função própria `esc()` porque a Roku não permite instanciar `roUrlTransfer` na thread de renderização para chamar `Escape()`.
 
@@ -327,8 +415,10 @@ Todos os dados locais são serializados em JSON dentro de uma única seção: `C
 | `HypeTv` | `current` | Inteiro JSON: índice (`m.listIndex`) da lista ativa em `lists` | `components/Store.brs` (`loadStore`, `useList`, `saveLists`) |
 | `HypeTv` | `parental` | Objeto JSON: `{ on: boolean, pin: string }` (`pin` = SHA-256 hex de `"hypetv-roku-pin:" + PIN`) | `components/Store.brs` (`loadParental`, `saveParental`, `pinHash`), `components/Parental.brs` (`pinDone`) |
 | `HypeTv` | `account` | Objeto JSON: `{ user: string, token: string }` | `components/Account.brs` (`loadAccountSession`, `onSignedIn`); removida em `signOut` e `accountGone` |
-| `HypeTv` | `p<listKey>` | Array JSON (máx. 14 itens): `[{ k, kind, id, sid, title, ep, season, episode, ext, img, t, d, at }]`, onde `k` é `"m<id>"` ou `"s<sid>"` | `components/Store.brs` (`loadProgress`, `saveProgress`, `rememberPlay`), `components/Account.brs` (`mergeAccount`); apagada em `removeList` |
-| `HypeTv` | `e<listKey>` | Objeto JSON (máx. 160 entradas): `{ "<episodeId>": [t, d, at] }` | `components/Store.brs` (`loadProgress`, `saveProgress`, `rememberPlay`), `components/Account.brs` (`mergeAccount`); apagada em `removeList` |
+| `HypeTv` | `prefs` | Objeto JSON: `{ liveRoute, vodRoute, ua, seekStep, prebuffer, stats, watchdog, maxBw, autoNext, skipIntroSec, overlaySec, startPage, pinLock, lastLive }` | `components/Store.brs` (`loadPrefs`, `savePrefs`, `saveLastLive`), `components/Settings.brs`, `components/Player.brs`, `components/Home.brs` |
+| `HypeTv` | `p<listKey>` | Array JSON (máx. 14 itens): `[{ k, kind, id, sid, title, ep, season, episode, ext, img, t, d, at }]`, onde `k` é `"m<id>"` ou `"s<sid>"` | `components/Store.brs` (`loadProgress`, `saveProgress`, `rememberPlay`, `reclaimRegistrySpace`), `components/Account.brs` (`mergeAccount`); apagada em `removeList` |
+| `HypeTv` | `e<listKey>` | Objeto JSON (máx. 160 entradas com poda LRU por `at`): `{ "<episodeId>": [t, d, at] }` | `components/Store.brs` (`loadProgress`, `saveProgress`, `rememberPlay`, `pruneEpisodeMarks`), `components/Account.brs` (`mergeAccount`); apagada em `removeList` |
+| `HypeTv` | `f<listKey>` | Array JSON (máx. 20 itens): `[{ k, kind, id, title, ext, img }]`, onde `k` é `"m<id>"`, `"s<sid>"` ou `"l<id>"` | `components/Store.brs` (`loadFavorites`, `saveFavorites`, `toggleFavorite`, `visibleFavorites`, `compactImg`), `components/Home.brs`, `components/Detail.brs`, `components/Player.brs`; apagada em `removeList` |
 
 - **Cálculo de `<listKey>` (`components/Store.brs` → `listKey`):** Primeiros 10 caracteres hexadecimais do hash MD5 da string `servidor + Chr(10) + usuario` (`"none"` se não houver lista).
 
@@ -341,9 +431,7 @@ Todos os dados locais são serializados em JSON dentro de uma única seção: `C
 3. **Exposição de credenciais Xtream:** Usuário e senha da lista ficam salvos em texto puro na chave `lists` do `roRegistry`, trafegam em headers (`x-hypetv-*`) para o servidor HypeTv, compõem a URL direta de reprodução (frequentemente em `http://` sem TLS, conforme fallback `Connect.brs` / `Player.brs`) e vão dentro do query param `u` do relay `api/stream`.
 4. **Segurança do PIN parental:** O hash SHA-256 usa prefixo estático conhecido (`"hypetv-roku-pin:"`), tornando um PIN de 4 dígitos (10.000 combinações) trivialmente reversível caso o registry seja lido; não existe mecanismo de redefinição sem reinstalar o app.
 5. **Escopo do filtro parental local:** A regex `isAdultText` (`components/Parental.brs`) protege apenas o bloco local *Continuar assistindo*; a ocultação nas demais telas depende integralmente de o servidor respeitar o header `x-hypetv-parental: 1`.
-6. **Colisão de namespace na `MainScene`:** Os 11 scripts importados em `components/MainScene.xml` dividem o mesmo dicionário `m` e o mesmo escopo global de funções. Qualquer função ou campo `m.*` adicionado com nome duplicado sobrescreve silenciosamente o anterior.
-7. **Risco na paginação de categorias (`more`):** Em `components/MainScene.brs` (`onAnswer`), respostas com `what = "more"` ignoram a verificação `Val(parts[1]) <> m.seq`, podendo injetar itens da categoria anterior caso o usuário troque de grupo durante uma requisição lenta. Além disso, `onTitleFocused` (`components/Section.brs`) define `m.lastAsk = invalid` e `s.loading = true` antes de chamar `ask("more", ...)`; se a requisição falhar, `failed()` salva `m.failedAsk = invalid` (exibindo *"Aperte OK para tentar de novo."* sem efeito) e `s.loading` permanece `true`, travando o carregamento das páginas seguintes.
-8. **Poda arbitrária de `episodeMarks`:** Em `components/Store.brs` (`rememberPlay`), quando `m.episodeMarks.Count() > 160`, o laço `for each k in m.episodeMarks` apaga a **primeira chave retornada na iteração do AssociativeArray** e sai com `exit for`, não removendo necessariamente o episódio assistido há mais tempo.
-9. **Limite de 16 KB do `roRegistry`:** Conforme documentado no cabeçalho de `components/Store.brs`, a Roku impõe limite de 16 KB ao registro do aplicativo. `saveJson` não verifica o retorno booleano de `r.Write()` / `r.Flush()`; cadastrar muitas listas com até 14 itens em `p<listKey>` e 160 marcas em `e<listKey>` pode exceder a cota e causar perda silenciosa de gravação.
-10. **Resolução e compatibilidade:** `manifest` trava `ui_resolutions=fhd` e os layouts em `MainScene.xml` e renderers usam coordenadas absolutas para 1920×1080. Não há suporte a Deep Linking nem `rsg_version`/`bs_const`.
-11. **Ausência de retry/backoff genérico:** Apenas o pareamento na tela `connect` possui retentativa automática (`retry` timer de 4 s). Demais falhas de API exigem que o usuário pressione `OK` manualmente (`retryFailed`).
+6. **Colisão de namespace na `MainScene`:** Os 12 scripts importados em `components/MainScene.xml` dividem o mesmo dicionário `m` e o mesmo escopo global de funções. Qualquer função ou campo `m.*` adicionado com nome duplicado sobrescreve silenciosamente o anterior.
+7. **Orçamento de 16 KB do `roRegistry`:** Embora `saveJson` em `components/Store.brs` agora verifique o retorno de `Write`/`Flush` e execute poda emergencial (`reclaimRegistrySpace`), cadastrar muitas listas simultâneas continua sujeito à cota física de 16 KB da Roku.
+8. **Resolução e compatibilidade:** `manifest` trava `ui_resolutions=fhd` e os layouts em `MainScene.xml` e renderers usam coordenadas absolutas para 1920×1080 (o plano de vídeo ainda decodifica 4K/HDR normalmente). Não há suporte a Deep Linking nem `rsg_version`/`bs_const`.
+9. **Retry automático de catálogo vs. autenticação:** Chamadas `GET` de catálogo (`home`, `section`, `titles`, `more`, `search`, `detail`) já executam até **2 retentativas automáticas** (`1,0 s` e `2,5 s` via `apiRetryTimer`) para erros transitórios (`status = 0` ou `>= 500`), enquanto falhas de autenticação de lista/conta exigem ação manual (`retryFailed` ou novo código). Para o roadmap completo de evolução, consulte [PLANO_MELHORIAS.md](PLANO_MELHORIAS.md).

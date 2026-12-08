@@ -90,7 +90,12 @@ sub setupConnect()
     m.listGrid.observeField("itemSelected", "onListChosen")
     m.listButtonsList = []
     m.listButtonIndex = 0
+    m.listsNoteBad = false
     m.codeValue = ""
+    m.listStatusCache = {}
+    m.listStatusPending = {}
+    m.listStatusSeq = 0
+    m.removeIndex = 0
 end sub
 
 ' "hypetvbr.com", from the site's address.
@@ -365,8 +370,11 @@ sub showLists()
     m.pageId = "lists"
     showPage("lists")
     fillListGrid()
+    fetchListsStatus()
     m.listButtonIndex = 0
+    m.listsNoteBad = false
     m.listsNote.text = ""
+    m.listsNote.color = "0x9A9AA6FF"
     paintListButtons()
     focusZone("listGrid")
 end sub
@@ -379,31 +387,109 @@ sub paintListButtons()
     row.translation = [0, 100]
     if signedIn()
         m.listButtonsList.push(makeButton(row, 0, "Sair da conta", "user", false))
-        if m.listsNote.text = "" or m.listsNote.color <> "0xFF8A8EFF" then m.listsNote.text = "Conta " + m.account.user + ": o que você assiste aqui continua no site e nos outros aparelhos."
+        if m.listsNote.text = "" or m.listsNoteBad <> true then m.listsNote.text = "Conta " + m.account.user + ": o que você assiste aqui continua no site e nos outros aparelhos."
         m.listsNote.color = "0x9A9AA6FF"
+        m.listsNoteBad = false
     else
         m.listButtonsList.push(makeButton(row, 0, "Entrar na conta", "user", false))
-        if m.listsNote.color <> "0xFF8A8EFF" then m.listsNote.text = "Entre com a conta do site para continuar de onde parou em qualquer aparelho."
+        if m.listsNoteBad <> true then m.listsNote.text = "Entre com a conta do site para continuar de onde parou em qualquer aparelho."
     end if
     if m.listButtonIndex >= m.listButtonsList.Count() then m.listButtonIndex = 0
     paintButtons(m.listButtonsList, m.listButtonIndex, m.zone = "listButtons")
 end sub
 
-sub fillListGrid()
+function listDescriptionFor(l as object) as string
+    cached = ""
+    if m.listStatusCache <> invalid and m.listStatusCache[listKey(l)] <> invalid
+        cached = text(m.listStatusCache[listKey(l)])
+    end if
+    if Instr(1, text(l.servidor), "/api/x/k/") > 0
+        if cached <> "" then return "Lista de desenvolvedor  ·  " + cached
+        return "Lista de desenvolvedor"
+    end if
+    if cached <> ""
+        return cached + "  ·  " + hostOf(text(l.servidor))
+    end if
+    return hostOf(text(l.servidor)) + "  ·  " + text(l.usuario)
+end function
+
+sub fillListGrid(keepFocus = -1 as integer)
     root = CreateObject("roSGNode", "ContentNode")
     for i = 0 to m.lists.Count() - 1
         l = m.lists[i]
         n = root.createChild("ContentNode")
         n.title = text(l.nome)
-        if Instr(1, text(l.servidor), "/api/x/k/") > 0
-            n.description = "Lista de desenvolvedor"
-        else
-            n.description = hostOf(text(l.servidor)) + "  ·  " + text(l.usuario)
-        end if
+        n.description = listDescriptionFor(l)
         n.addFields({ current: i = m.listIndex, icon: "list" })
     end for
     m.listGrid.content = root
-    if m.lists.Count() > 0 then m.listGrid.jumpToItem = m.listIndex
+    targetIdx = m.listIndex
+    if keepFocus >= 0 and keepFocus < m.lists.Count() then targetIdx = keepFocus
+    if m.lists.Count() > 0 then m.listGrid.jumpToItem = targetIdx
+end sub
+
+sub fetchListsStatus()
+    if m.lists = invalid or m.lists.Count() = 0 then return
+    if m.listStatusCache = invalid then m.listStatusCache = {}
+    if m.listStatusPending = invalid then m.listStatusPending = {}
+    for each l in m.lists
+        if supportsXtreamApi(l)
+            lk = listKey(l)
+            if m.listStatusCache[lk] = invalid
+                m.listStatusSeq = m.listStatusSeq + 1
+                what = "lstat-" + m.listStatusSeq.ToStr()
+                tagKey = what + ":" + m.seq.ToStr()
+                m.listStatusPending[tagKey] = lk
+                ask(what, xtreamBaseUrl(l), { timeout: 10 })
+            end if
+        end if
+    end for
+end sub
+
+sub onListStatusAnswer(tag as string, status as integer, data as dynamic)
+    if m.listStatusPending = invalid then return
+    lk = m.listStatusPending[tag]
+    if lk = invalid then return
+    m.listStatusPending.Delete(tag)
+    if status <> 200 or type(data) <> "roAssociativeArray" then return
+    ui = data.user_info
+    if type(ui) <> "roAssociativeArray" then return
+    parts = []
+    stRaw = LCase(text(ui.status).Trim())
+    stText = text(ui.status).Trim()
+    if stRaw = "active"
+        stText = "Ativa"
+    else if stRaw = "expired"
+        stText = "Expirada"
+    else if stRaw = "disabled" or stRaw = "banned"
+        stText = "Suspensa"
+    end if
+    if stText <> "" then parts.push(stText)
+    expDate = formatEpochDate(ui.exp_date)
+    if expDate <> ""
+        parts.push("Vence em " + expDate)
+    else
+        parts.push("Sem vencimento")
+    end if
+    maxCons = text(ui.max_connections).Trim()
+    if Val(maxCons) > 0
+        actCons = text(ui.active_cons).Trim()
+        if actCons = "" then actCons = "0"
+        parts.push(actCons + "/" + maxCons + " telas")
+    end if
+    summary = joinStrings(parts, "  ·  ")
+    if summary = "" then return
+    if m.listStatusCache = invalid then m.listStatusCache = {}
+    m.listStatusCache[lk] = summary
+    if m.page = "lists" and m.listGrid <> invalid
+        focusedIdx = m.listGrid.itemFocused
+        fillListGrid(focusedIdx)
+    end if
+end sub
+
+sub confirmRemoveSelectedList()
+    if m.lists = invalid or m.removeIndex < 0 or m.removeIndex >= m.lists.Count() then return
+    confirm("Remover " + text(m.lists[m.removeIndex].nome) + "?", "Ela sai desta Roku, com o que você estava assistindo nela.", ["Remover", "Cancelar"], "onRemoveChosen")
 end sub
 
 sub onListChosen()
@@ -420,7 +506,11 @@ function listsKey(key as string) as boolean
             focusZone("rail")
         else if key = "options" and m.lists.Count() > 0
             m.removeIndex = m.listGrid.itemFocused
-            confirm("Remover " + text(m.lists[m.removeIndex].nome) + "?", "Ela sai desta Roku, com o que você estava assistindo nela.", ["Remover", "Cancelar"], "onRemoveChosen")
+            if pinLockActive()
+                requestPinGate("removeList", "lists", "listGrid")
+            else
+                confirmRemoveSelectedList()
+            end if
         end if
         return true
     end if
@@ -450,7 +540,9 @@ sub onSignOutChosen()
     m.top.dialog.close = true
     if choice = 0
         signOut()
+        m.listsNoteBad = false
         m.listsNote.text = ""
+        m.listsNote.color = "0x9A9AA6FF"
         paintListButtons()
     end if
     focusZone("listButtons")

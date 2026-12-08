@@ -9,7 +9,7 @@
 
 sub init()
     m.server = "https://hypetvbr.com/" ' the site, put in by build.ts
-    ids = ["canvas", "remote", "backdropGroup", "backdrop", "pages", "connect", "devcode", "listsPage", "home", "homeBody", "section", "search", "detail", "detailBody", "topBar", "topFade", "logo", "clock", "listChip", "listChipBg", "listName", "rail", "menuPanel", "railItems", "loading", "spinner", "status", "slide", "slideMove", "spin", "clockTimer", "retry"]
+    ids = ["canvas", "remote", "backdropGroup", "backdrop", "pages", "connect", "devcode", "listsPage", "home", "homeBody", "section", "search", "detail", "detailBody", "topBar", "topFade", "logo", "clock", "listChip", "listChipBg", "listName", "rail", "menuPanel", "railItems", "loading", "spinner", "status", "slide", "slideMove", "spin", "clockTimer", "retry", "apiRetryTimer"]
     for each id in ids
         m[id] = m.top.findNode(id)
     end for
@@ -17,6 +17,9 @@ sub init()
     m.top.backgroundUri = ""
     darkDialogs()
     m.tasks = {}
+    m.taskPaths = {}
+    m.apiCache = {}
+    m.apiCacheOrder = []
     m.seq = 0
     m.stack = []
     m.zone = ""
@@ -26,6 +29,8 @@ sub init()
     m.lift = 0
     m.live = false
     m.failedAsk = invalid
+    m.apiRetry = invalid
+    m.pendingStartPage = ""
     m.clock.font = brandFont(28, "r")
     m.listName.font = brandFont(24, "b")
     m.status.font = brandFont(28, "r")
@@ -37,15 +42,17 @@ sub init()
     setupDetail()
     setupPlayer()
     setupParental()
+    setupSettings()
     buildRail()
     m.clockTimer.observeField("fire", "tick")
     m.retry.observeField("fire", "onRetry")
+    m.apiRetryTimer.observeField("fire", "onApiRetryFire")
     m.clockTimer.control = "start"
     tick()
     if m.lists.Count() = 0
         showConnect(false)
     else
-        openList()
+        openList(true)
     end if
 end sub
 
@@ -81,9 +88,93 @@ sub ask(what as string, url as string, opts = invalid as dynamic)
     task.control = "RUN"
 end sub
 
+sub cancelApiRetry()
+    m.apiRetry = invalid
+    if m.apiRetryTimer <> invalid then m.apiRetryTimer.control = "stop"
+end sub
+
+sub onApiRetryFire()
+    r = m.apiRetry
+    m.apiRetry = invalid
+    if r = invalid or r.seq <> m.seq then return
+    if r.what <> "more" then showLoading(true)
+    askApi(r.what, r.path, r.attempt)
+end sub
+
+function isCacheableApi(what as string) as boolean
+    return what = "section" or what = "titles" or what = "detail"
+end function
+
+sub clearApiCache()
+    m.apiCache = {}
+    m.apiCacheOrder = []
+end sub
+
+function cacheGetApi(cacheKey as string) as dynamic
+    if m.apiCache = invalid then return invalid
+    entry = m.apiCache[cacheKey]
+    if entry = invalid then return invalid
+    if nowSeconds() - entry.at > 300
+        m.apiCache.Delete(cacheKey)
+        if m.apiCacheOrder <> invalid
+            kept = []
+            for each ck in m.apiCacheOrder
+                if ck <> cacheKey then kept.push(ck)
+            end for
+            m.apiCacheOrder = kept
+        end if
+        return invalid
+    end if
+    if m.apiCacheOrder <> invalid
+        touch = []
+        for each ck in m.apiCacheOrder
+            if ck <> cacheKey then touch.push(ck)
+        end for
+        touch.push(cacheKey)
+        m.apiCacheOrder = touch
+    end if
+    return entry.data
+end function
+
+sub cachePutApi(cacheKey as string, data as object)
+    if m.apiCache = invalid then m.apiCache = {}
+    if m.apiCacheOrder = invalid then m.apiCacheOrder = []
+    m.apiCache[cacheKey] = { data: data, at: nowSeconds() }
+    updated = []
+    for each ck in m.apiCacheOrder
+        if ck <> cacheKey then updated.push(ck)
+    end for
+    updated.push(cacheKey)
+    while updated.Count() > 12
+        oldKey = updated[0]
+        updated.Delete(0)
+        m.apiCache.Delete(oldKey)
+    end while
+    m.apiCacheOrder = updated
+end sub
+
 ' api/roku/lista/<path> with the list in use (server/roku.ts); a failure can be asked again with OK.
-sub askApi(what as string, path as string)
-    m.lastAsk = { what: what, path: path }
+sub askApi(what as string, path as string, retryAttempt = 0 as integer)
+    if retryAttempt = 0 then cancelApiRetry()
+    if retryAttempt = 0 and isCacheableApi(what)
+        cached = cacheGetApi(what + "|" + path)
+        if cached <> invalid
+            m.failedAsk = invalid
+            say("")
+            showLoading(false)
+            if what = "section"
+                fillSection(cached)
+            else if what = "titles"
+                fillTitles(cached, false)
+            else if what = "detail"
+                fillDetail(cached)
+            end if
+            return
+        end if
+    end if
+    m.lastAsk = { what: what, path: path, attempt: retryAttempt }
+    if m.taskPaths = invalid then m.taskPaths = {}
+    m.taskPaths[what + ":" + m.seq.ToStr()] = path
     ask(what, m.server + "api/roku/lista/" + path, { headers: listHeaders(currentList()), timeout: 60 })
 end sub
 
@@ -91,6 +182,11 @@ sub onAnswer(event as object)
     task = event.getRoSGNode()
     tag = task.tag
     m.tasks.Delete(tag)
+    reqPath = invalid
+    if m.taskPaths <> invalid
+        reqPath = m.taskPaths[tag]
+        m.taskPaths.Delete(tag)
+    end if
     parts = tag.Split(":")
     what = parts[0]
     data = invalid
@@ -101,8 +197,28 @@ sub onAnswer(event as object)
         onAccountAnswer(what.Split("-")[1], status, data)
         return
     end if
-    ' An answer to a question asked before the latest move is dropped (a category's next pages excepted).
-    if Val(parts[1]) <> m.seq and what <> "more" then return
+    if Left(what, 4) = "epg-"
+        onEpgAnswer(tag, status, data)
+        return
+    end if
+    if Left(what, 6) = "lstat-"
+        onListStatusAnswer(tag, status, data)
+        return
+    end if
+    if Left(what, 8) = "nettest-"
+        onNetTestAnswer(Mid(what, 9), status, data)
+        return
+    end if
+    if Left(what, 7) = "secall-"
+        onSectionAllAnswer(tag, status, data)
+        return
+    end if
+    if Left(what, 8) = "hubfill-"
+        onVodHubFillAnswer(tag, status, data)
+        return
+    end if
+    ' An answer to a question asked before the latest move is dropped.
+    if Val(parts[1]) <> m.seq then return
     if what = "code" or what = "poll" or what = "check" or what = "dev"
         onConnectAnswer(what, status, data)
         return
@@ -110,11 +226,33 @@ sub onAnswer(event as object)
     if what = "report" then return
     showLoading(false)
     if status <> 200 or type(data) <> "roAssociativeArray"
+        canRetry = (what = "home" or what = "section" or what = "titles" or what = "more" or what = "search" or what = "detail")
+        transient = (status = 0 or status >= 500)
+        if canRetry and transient and m.lastAsk <> invalid and m.lastAsk.what = what
+            prevTry = 0
+            if m.lastAsk.attempt <> invalid then prevTry = m.lastAsk.attempt
+            if prevTry < 2
+                nextTry = prevTry + 1
+                delay = 1.0
+                if nextTry = 2 then delay = 2.5
+                m.apiRetry = { what: what, path: m.lastAsk.path, seq: m.seq, attempt: nextTry }
+                if what <> "more" then showLoading(true)
+                m.apiRetryTimer.control = "stop"
+                m.apiRetryTimer.duration = delay
+                m.apiRetryTimer.control = "start"
+                return
+            end if
+        end if
+        if what = "more" and m.titlesState <> invalid then m.titlesState.loading = false
         failed(status, data)
         return
     end if
+    cancelApiRetry()
     m.failedAsk = invalid
     say("")
+    if isCacheableApi(what) and reqPath <> invalid
+        cachePutApi(what + "|" + reqPath, data)
+    end if
     if what = "home"
         fillHome(data)
     else if what = "section"
@@ -145,19 +283,42 @@ sub retryFailed()
     a = m.failedAsk
     m.failedAsk = invalid
     if a = invalid then return
+    cancelApiRetry()
     say("")
-    showLoading(true)
-    askApi(a.what, a.path)
+    if a.what = "more" and m.titlesState <> invalid
+        m.titlesState.loading = true
+    else
+        showLoading(true)
+    end if
+    askApi(a.what, a.path, 0)
 end sub
 
 ' ---- Pages and the menu ------------------------------------------------------------------------------------------
 
 ' The list in use: its pages from the server, Início first.
-sub openList()
+sub openList(applyStart = false as boolean)
     updateListChip()
     m.live = false
     m.homeData = invalid
+    clearApiCache()
+    clearEpgCache()
+    clearSectionAllCache()
+    clearVodHubCache()
+    m.lastLiveMeta = invalid
+    m.lastSectionGroup = {}
+    m.searchRawItems = []
+    m.prevLiveItem = invalid
+    m.lastLiveItem = invalid
+    m.prevLiveZapList = invalid
+    m.lastLiveZapList = invalid
     m.stack = []
+    m.recentSearches = []
+    m.recentLive = []
+    m.pendingStartPage = ""
+    if applyStart and m.prefs <> invalid
+        sp = text(m.prefs.startPage)
+        if sp <> "" and sp <> "home" then m.pendingStartPage = sp
+    end if
     buildRail()
     showHome()
     focusZone("hero")
@@ -167,10 +328,12 @@ end sub
 
 sub showPage(name as string)
     m.page = name
+    if name <> "home" then m.pendingStartPage = ""
     m.connect.visible = name = "connect"
     m.devcode.visible = name = "devcode"
     m.listsPage.visible = name = "lists"
     m.parentalPage.visible = name = "parental"
+    m.settingsPage.visible = name = "settings"
     m.home.visible = name = "home"
     m.section.visible = name = "section"
     m.search.visible = name = "search"
@@ -181,9 +344,16 @@ sub showPage(name as string)
     m.backdropGroup.visible = name = "home" or name = "detail"
     m.homeBody.translation = [0, 0]
     m.detailBody.translation = [0, 0]
+    if m.vodHubBody <> invalid then m.vodHubBody.translation = [0, 0]
     m.lift = 0
     m.topFade.visible = false
     m.seq = m.seq + 1
+    cancelApiRetry()
+    cancelSectionAllFetch()
+    cancelVodHubFill()
+    if m.catSwitchTimer <> invalid then m.catSwitchTimer.control = "stop"
+    if m.sectionEpgTimer <> invalid then m.sectionEpgTimer.control = "stop"
+    if name <> "detail" then stopPrebuffer()
     m.failedAsk = invalid
     say("")
     showLoading(false)
@@ -193,19 +363,20 @@ end sub
 sub buildRail()
     m.railItems.removeChildrenIndex(m.railItems.getChildCount(), 0)
     m.railList = [
+        { id: "refresh", label: "Atualizar catálogo", icon: "restart" },
         { id: "home", label: "Início", icon: "home" },
         { id: "search", label: "Busca", icon: "search" },
         { id: "movie", label: "Filmes", icon: "movie" },
         { id: "series", label: "Séries", icon: "series" }
     ]
     if m.live = true then m.railList.push({ id: "live", label: "Ao vivo", icon: "live" })
-    m.railList.push({ id: "parental", label: "Controle parental", icon: "shield" })
+    m.railList.push({ id: "settings", label: "Configurações", icon: "settings" })
     m.railList.push({ id: "lists", label: "Suas listas", icon: "list" })
     for i = 0 to m.railList.Count() - 1
         item = m.railList[i]
-        y = 176 + i * 94
+        y = 148 + i * 94
         if item.id = "lists" then y = 928
-        if item.id = "parental" then y = 834
+        if item.id = "settings" then y = 834
         g = m.railItems.createChild("Group")
         g.translation = [0, y]
         pill = g.createChild("Poster")
@@ -280,8 +451,38 @@ function railIndexOf(id as string) as integer
     return 0
 end function
 
+sub refreshCatalog()
+    m.homeData = invalid
+    clearApiCache()
+    clearEpgCache()
+    clearSectionAllCache()
+    clearVodHubCache()
+    m.listStatusCache = {}
+    say("Atualizando catálogo...")
+    if m.page = "section"
+        showSection(m.kind)
+    else if m.page = "detail" and m.detailData <> invalid
+        m.seq = m.seq + 1
+        cancelApiRetry()
+        showLoading(true)
+        focusZone("detailButtons")
+        askApi("detail", "titulo?kind=" + text(m.detailData.kind) + "&id=" + esc(text(m.detailData.id)))
+    else if m.page = "search" and Len(m.queryText.Trim()) >= 2
+        runSearch()
+        focusZone("keys")
+    else
+        showHome()
+        enterContent()
+    end if
+end sub
+
 sub openRailItem()
+    m.pendingStartPage = ""
     id = m.railList[m.railIndex].id
+    if id = "refresh"
+        refreshCatalog()
+        return
+    end if
     m.stack = []
     if id = "home"
         showHome()
@@ -290,6 +491,12 @@ sub openRailItem()
         showSearch()
     else if id = "lists"
         showLists()
+    else if id = "settings"
+        if pinLockActive()
+            requestPinGate("settings", m.page, "rail")
+            return
+        end if
+        showSettings()
     else if id = "parental"
         showParental()
     else
@@ -327,6 +534,11 @@ sub focusZone(zone as string)
     if zone = "rows" then node = m.rows
     if zone = "mosaic" then node = m.mosaic
     if zone = "titles" then node = m.titles
+    if zone = "liveList" then node = m.liveList
+    if zone = "sectionCats" then node = m.sectionCats
+    if zone = "vodTop10" then node = m.vodTop10Row
+    if zone = "vodNew" then node = m.vodNewRow
+    if zone = "vodCats" then node = m.vodCatsGrid
     if zone = "keys" then node = m.keys
     if zone = "results" then node = m.results
     if zone = "seasons" then node = m.seasons
@@ -347,11 +559,30 @@ sub focusZone(zone as string)
     paintButtons(m.keyButtons, m.actionIndex, zone = "keyActions")
     paintButtons(m.connectButtonsList, m.connectIndex, zone = "connectButtons")
     paintButtons(m.listButtonsList, m.listButtonIndex, zone = "listButtons")
+    if m.page = "settings" then paintSettings()
+    if m.page = "section"
+        paintSectionActions()
+        if m.vodHub <> invalid and m.vodHub.visible then paintVodHubPills()
+    end if
+    if m.page = "search"
+        paintSearchFilters()
+        paintRecentSearches()
+    end if
     ' Início's rows and a show's episodes slide up under the top bar; the title comes back with the focus.
     if m.page = "home"
         if zone = "rows" then lift(m.homeBody, m.rowsLift) else lift(m.homeBody, 0)
     else if m.page = "detail"
         if zone = "seasons" or zone = "episodes" then lift(m.detailBody, m.seasonsLift) else lift(m.detailBody, 0)
+    else if m.page = "section" and m.vodHub <> invalid and m.vodHub.visible
+        if zone = "vodTop10"
+            lift(m.vodHubBody, m.vodTop10Lift)
+        else if zone = "vodNew"
+            lift(m.vodHubBody, m.vodNewLift)
+        else if zone = "vodCats"
+            lift(m.vodHubBody, m.vodCatsLift)
+        else
+            lift(m.vodHubBody, 0)
+        end if
     end if
 end sub
 
@@ -379,13 +610,27 @@ sub enterContent()
             focusZone("hero")
         end if
     else if p = "section"
-        if m.titles.visible then focusZone("titles") else focusZone("mosaic")
+        if m.vodHub <> invalid and m.vodHub.visible
+            focusZone("vodHubPills")
+        else if m.mosaic.visible
+            focusZone("mosaic")
+        else if m.liveList.visible and m.liveList.content <> invalid and m.liveList.content.getChildCount() > 0
+            focusZone("liveList")
+        else if m.titles.visible and m.titles.content <> invalid and m.titles.content.getChildCount() > 0
+            focusZone("titles")
+        else if m.sectionCats.visible
+            focusZone("sectionCats")
+        else
+            focusZone("sectionActions")
+        end if
     else if p = "search"
         focusZone("keys")
     else if p = "detail"
         focusZone("detailButtons")
     else if p = "lists"
         focusZone("listGrid")
+    else if p = "settings"
+        focusZone("settings")
     else if p = "parental"
         focusZone("parentalButtons")
     end if
@@ -404,6 +649,7 @@ function onKeyEvent(key as string, press as boolean) as boolean
     if p = "connect" then return connectKey(key)
     if p = "devcode" then return devKey(key)
     if p = "lists" then return listsKey(key)
+    if p = "settings" then return settingsKey(key)
     if p = "parental" then return parentalKey(key)
     if p = "home" then return homeKey(key)
     if p = "section" then return sectionKey(key)
@@ -418,7 +664,13 @@ function railKey(key as string) as boolean
     else if key = "down" and m.railIndex < m.railList.Count() - 1
         m.railIndex = m.railIndex + 1
     else if key = "OK"
-        if m.railList[m.railIndex].id = m.pageId and m.pageId <> "lists" then enterContent() else openRailItem()
+        if m.railList[m.railIndex].id = "refresh"
+            refreshCatalog()
+        else if m.railList[m.railIndex].id = m.pageId and m.pageId <> "lists" and m.pageId <> "settings"
+            enterContent()
+        else
+            openRailItem()
+        end if
         return true
     else if key = "right"
         enterContent()
@@ -447,14 +699,23 @@ function goBack() as boolean
         leavePin()
         return true
     end if
+    if p = "parental" and m.parentalFromSettings = true
+        m.parentalFromSettings = false
+        showSettings()
+        return true
+    end if
     if p = "detail" and m.stack.Count() > 0
         was = m.stack.Pop()
         m.pageId = was.pageId
         restorePage(was)
         return true
     end if
-    if p = "section" and m.titles.visible
-        backToMosaic()
+    if p = "section" and m.mosaic.visible and m.sectionGroups <> invalid and m.sectionGroups.Count() > 0
+        closeSectionMosaic()
+        return true
+    end if
+    if p = "section" and isVodKind(m.kind) and m.vodViewMode = "grid" and m.zone <> "rail"
+        showVodHub()
         return true
     end if
     if m.zone <> "rail"
@@ -487,17 +748,33 @@ sub restorePage(was as object)
     m.detail.visible = page = "detail"
     m.listsPage.visible = page = "lists"
     m.parentalPage.visible = page = "parental"
+    m.settingsPage.visible = page = "settings"
     m.backdropGroup.visible = page = "home" or page = "detail"
     m.homeBody.translation = [0, 0]
     m.detailBody.translation = [0, 0]
+    if m.vodHubBody <> invalid then m.vodHubBody.translation = [0, 0]
     m.lift = 0
     m.topFade.visible = false
     m.seq = m.seq + 1
+    cancelApiRetry()
+    cancelSectionAllFetch()
+    cancelVodHubFill()
+    if m.catSwitchTimer <> invalid then m.catSwitchTimer.control = "stop"
+    if m.sectionEpgTimer <> invalid then m.sectionEpgTimer.control = "stop"
+    if page <> "detail" then stopPrebuffer()
     say("")
     showLoading(false)
     if page = "home" and m.homeData <> invalid
         showHero(m.homeData.hero)
         refreshContinue()
+    end if
+    if page = "section" and m.vodHub <> invalid and m.vodHub.visible
+        paintVodHubPills()
+    end if
+    if page = "section" and m.titlesState <> invalid and m.titlesState.isFav = true
+        refreshSectionFavorites()
+        if was.zone = "titles" and m.titles.content = invalid then was.zone = "sectionCats"
+        if was.zone = "liveList" and m.liveList.content = invalid then was.zone = "sectionCats"
     end if
     if page = "detail" and was.data <> invalid then fillDetail(was.data)
     focusZone(was.zone)
@@ -528,4 +805,5 @@ sub tick()
     now.ToLocalTime()
     m.clock.text = Right("0" + now.GetHours().ToStr(), 2) + ":" + Right("0" + now.GetMinutes().ToStr(), 2)
     if m.playerClock <> invalid then m.playerClock.text = m.clock.text
+    if m.pauseDimClock <> invalid then m.pauseDimClock.text = m.clock.text
 end sub

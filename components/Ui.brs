@@ -259,3 +259,173 @@ end function
 sub clearChildren(node as object)
     node.removeChildrenIndex(node.getChildCount(), 0)
 end sub
+
+function joinStrings(items as object, sep as string) as string
+    out = ""
+    for each item in items
+        if out <> "" then out = out + sep
+        out = out + text(item)
+    end for
+    return out
+end function
+
+function deviceVideoCaps() as object
+    if m.deviceCaps <> invalid then return m.deviceCaps
+    caps = { videoMode: "N/D", is4k: false, hevc8: false, hevc10: false, hdr: [] }
+    di = CreateObject("roDeviceInfo")
+    if di <> invalid
+        vm = text(di.GetVideoMode())
+        if vm <> ""
+            caps.videoMode = vm
+            caps.is4k = Left(vm, 5) = "2160p"
+        end if
+        c10 = di.CanDecodeVideo({ Codec: "hevc", Profile: "main10", Level: "5.1" })
+        if type(c10) = "roAssociativeArray" and c10.result = true then caps.hevc10 = true
+        c8 = di.CanDecodeVideo({ Codec: "hevc", Profile: "main", Level: "5.1" })
+        if type(c8) = "roAssociativeArray" and c8.result = true then caps.hevc8 = true
+        dp = di.GetDisplayProperties()
+        if type(dp) = "roAssociativeArray"
+            if dp.dolbyVision = true then caps.hdr.push("Dolby Vision")
+            if dp.hdr10 = true then caps.hdr.push("HDR10")
+            if dp.hlg = true then caps.hdr.push("HLG")
+        end if
+    end if
+    m.deviceCaps = caps
+    return caps
+end function
+
+' ---- Xtream helpers & formatting --------------------------------------------------------------------------------
+
+function isStandardXtreamList(l as dynamic) as boolean
+    if l = invalid then return false
+    srv = text(l.servidor)
+    usr = text(l.usuario)
+    pwd = text(l.senha)
+    if srv = "" or usr = "" or usr = "-" or pwd = "" or pwd = "-" then return false
+    if Instr(1, LCase(srv), "/api/x/k/") > 0 then return false
+    return true
+end function
+
+function supportsXtreamApi(l as dynamic) as boolean
+    if l = invalid then return false
+    return text(l.servidor) <> "" and text(l.usuario) <> "" and text(l.senha) <> ""
+end function
+
+function xtreamBaseUrl(l as object) as string
+    base = text(l.servidor)
+    while Right(base, 1) = "/"
+        base = Left(base, Len(base) - 1)
+    end while
+    if Instr(1, base, "://") = 0 then base = "http://" + base
+    return base + "/player_api.php?username=" + esc(text(l.usuario)) + "&password=" + esc(text(l.senha))
+end function
+
+function isValidUtf8Bytes(ba as object) as boolean
+    if ba = invalid or ba.Count() = 0 then return false
+    cnt = ba.Count()
+    idx = 0
+    while idx < cnt
+        b = ba[idx]
+        if b < 128
+            if b < 32 and b <> 9 and b <> 10 and b <> 13 then return false
+            if b = 127 then return false
+            idx = idx + 1
+        else if b >= 194 and b <= 223
+            if idx + 1 >= cnt then return false
+            b2 = ba[idx + 1]
+            if b2 < 128 or b2 > 191 then return false
+            if b = 194 and b2 < 160 then return false
+            idx = idx + 2
+        else if b >= 224 and b <= 239
+            if idx + 2 >= cnt then return false
+            b2 = ba[idx + 1]
+            b3 = ba[idx + 2]
+            if b2 < 128 or b2 > 191 or b3 < 128 or b3 > 191 then return false
+            if b = 224 and b2 < 160 then return false
+            idx = idx + 3
+        else if b >= 240 and b <= 244
+            if idx + 3 >= cnt then return false
+            b2 = ba[idx + 1]
+            b3 = ba[idx + 2]
+            b4 = ba[idx + 3]
+            if b2 < 128 or b2 > 191 or b3 < 128 or b3 > 191 or b4 < 128 or b4 > 191 then return false
+            idx = idx + 4
+        else
+            return false
+        end if
+    end while
+    return true
+end function
+
+function decodeXtreamText(raw as dynamic) as string
+    s = text(raw).Trim()
+    if s = "" then return ""
+    if Len(s) >= 4 and (Len(s) mod 4) = 0
+        if m.b64Re = invalid then m.b64Re = CreateObject("roRegex", "^[A-Za-z0-9+/]+={0,2}$", "")
+        if m.b64Re.IsMatch(s)
+            ba = CreateObject("roByteArray")
+            ba.FromBase64String(s)
+            if ba.Count() > 0 and isValidUtf8Bytes(ba)
+                decoded = ba.ToAsciiString()
+                decoded = decoded.Replace(Chr(13), " ").Replace(Chr(10), " ").Trim()
+                if decoded <> "" then return decoded
+            end if
+        end if
+    end if
+    return s
+end function
+
+function formatEpochDate(epochVal as dynamic) as string
+    raw = LCase(text(epochVal).Trim())
+    if raw = "" or raw = "null" then return ""
+    secVal = Val(raw)
+    if secVal <= 0 then return ""
+    dt = CreateObject("roDateTime")
+    dt.FromSeconds(Int(secVal))
+    dt.ToLocalTime()
+    dd = Right("0" + dt.GetDayOfMonth().ToStr(), 2)
+    mm = Right("0" + dt.GetMonth().ToStr(), 2)
+    yyyy = dt.GetYear().ToStr()
+    return dd + "/" + mm + "/" + yyyy
+end function
+
+function formatEpochTime(epochVal as dynamic) as string
+    raw = LCase(text(epochVal).Trim())
+    if raw = "" or raw = "null" then return ""
+    secVal = Val(raw)
+    if secVal <= 0 then return ""
+    dt = CreateObject("roDateTime")
+    dt.FromSeconds(Int(secVal))
+    dt.ToLocalTime()
+    hh = Right("0" + dt.GetHours().ToStr(), 2)
+    mm = Right("0" + dt.GetMinutes().ToStr(), 2)
+    return hh + ":" + mm
+end function
+
+function parseDurationSeconds(durText as string, fallback = 3600 as integer) as integer
+    s = LCase(text(durText).Trim())
+    if s = "" then return fallback
+    if Instr(1, s, ":") > 0
+        parts = s.Split(":")
+        if parts.Count() = 3
+            total = Int(Val(parts[0])) * 3600 + Int(Val(parts[1])) * 60 + Int(Val(parts[2]))
+            if total > 0 then return total
+        else if parts.Count() = 2
+            total = Int(Val(parts[0])) * 60 + Int(Val(parts[1]))
+            if total > 0 then return total
+        end if
+    end if
+    totalSec = 0
+    hAt = Instr(1, s, "h")
+    if hAt > 1
+        hrs = Int(Val(Left(s, hAt - 1)))
+        if hrs > 0 then totalSec = totalSec + hrs * 3600
+        restStr = Mid(s, hAt + 1).Trim()
+        mins = Int(Val(restStr))
+        if mins > 0 then totalSec = totalSec + mins * 60
+        if totalSec > 0 then return totalSec
+    end if
+    minsOnly = Int(Val(s))
+    if minsOnly > 0 then return minsOnly * 60
+    return fallback
+end function

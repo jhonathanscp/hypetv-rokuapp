@@ -24,7 +24,7 @@
         <Group id="frame">
             <Poster id="card" uri="pkg:/images/card.9.png" />
             <Label id="fallback" horizAlign="center" vertAlign="center" wrap="true" maxLines="4" color="0x8F8F9AFF" />
-            <Poster id="picture" loadDisplayMode="scaleToZoom" />
+            <Poster id="picture" loadDisplayMode="scaleToZoom" loadWidth="212" loadHeight="318" />
             <Rectangle id="track" color="0xFFFFFF47" visible="false" height="6" />
             <Rectangle id="fill" color="0xFF7F5CFF" visible="false" height="6" />
             <Poster id="corners" uri="pkg:/images/corners.9.png" />

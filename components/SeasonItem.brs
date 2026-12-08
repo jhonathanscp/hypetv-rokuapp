@@ -24,8 +24,10 @@ sub layout()
     h = m.top.height
     m.bg.width = w
     m.bg.height = h
-    m.name.width = w
+    m.name.translation = [16, 0]
+    m.name.width = w - 32
     m.name.height = h
+    m.name.maxLines = 1
     m.ring.translation = [-9, -9]
     m.ring.width = w + 18
     m.ring.height = h + 18

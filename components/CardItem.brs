@@ -19,6 +19,26 @@ function textOf(c as object, name as string) as string
     return v
 end function
 
+sub applyPictureLoadBounds()
+    if m.mode = "wide"
+        m.picture.loadDisplayMode = "scaleToZoom"
+        m.picture.loadWidth = 384
+        m.picture.loadHeight = 216
+    else if m.mode = "channel"
+        m.picture.loadDisplayMode = "scaleToFit"
+        m.picture.loadWidth = 384
+        m.picture.loadHeight = 216
+    else if m.mode = "channelPoster"
+        m.picture.loadDisplayMode = "scaleToFit"
+        m.picture.loadWidth = 212
+        m.picture.loadHeight = 318
+    else
+        m.picture.loadDisplayMode = "scaleToZoom"
+        m.picture.loadWidth = 212
+        m.picture.loadHeight = 318
+    end if
+end sub
+
 sub show()
     c = m.top.itemContent
     if c = invalid then return
@@ -34,6 +54,7 @@ sub show()
     else
         m.meta.text = score + year
     end if
+    applyPictureLoadBounds()
     layout()
     ' The picture last, at the size it's drawn: a Roku keeps every pixel it decodes.
     m.picture.uri = c.HDPosterUrl
@@ -74,18 +95,20 @@ sub layout()
     m.fallback.height = ph
     if m.mode = "channel"
         ' A logo, whole, inside the card.
-        m.picture.loadDisplayMode = "scaleToFit"
         m.picture.translation = [28, 20]
         m.picture.width = pw - 56
         m.picture.height = ph - 40
+    else if m.mode = "channelPoster"
+        ' Same tall 2:3 card footprint as movie/series posters, keeping the channel logo uncropped.
+        m.picture.translation = [20, 40]
+        m.picture.width = pw - 40
+        m.picture.height = ph - 80
     else
-        m.picture.loadDisplayMode = "scaleToZoom"
         m.picture.translation = [0, 0]
         m.picture.width = pw
         m.picture.height = ph
     end if
-    m.picture.loadWidth = m.picture.width
-    m.picture.loadHeight = m.picture.height
+    applyPictureLoadBounds()
     m.ring.width = pw
     m.ring.height = ph
     progress = field(c, "progress")

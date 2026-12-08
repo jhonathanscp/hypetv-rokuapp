@@ -34,13 +34,33 @@ sub setupParental()
     m.pinStep = ""
     m.pinTyped = ""
     m.pinFirst = ""
+    m.pinGateAction = ""
+    m.pinGateReturn = invalid
+    m.parentalFromSettings = false
 end sub
 
-sub showParental()
+function pinLockActive() as boolean
+    return m.parental <> invalid and m.parental.on = true and m.prefs <> invalid and m.prefs.pinLock = true
+end function
+
+sub requestPinGate(action as string, returnPage as string, returnZone as string)
+    prevPageId = m.pageId
+    if prevPageId = "" then prevPageId = "home"
+    m.pinGateAction = action
+    m.pinGateReturn = { page: returnPage, zone: returnZone, pageId: prevPageId }
     m.pageId = "parental"
+    showPage("parental")
+    startPin("gate")
+end sub
+
+sub showParental(fromSettings = false as boolean)
+    m.parentalFromSettings = fromSettings
+    if fromSettings then m.pageId = "settings" else m.pageId = "parental"
     showPage("parental")
     m.pinStep = ""
     m.pinTyped = ""
+    m.pinGateAction = ""
+    m.pinGateReturn = invalid
     m.parentalIndex = 0
     paintParental("")
     focusZone("parentalButtons")
@@ -61,6 +81,16 @@ sub paintParental(note as string)
             accentTitle(m.parentalTitle, "Repita o", "PIN", 96, true)
             m.parentalLead.text = "Os mesmos 4 números, para conferir."
             hint = "Use as setas e o OK do controle para digitar."
+        else if m.pinStep = "gate"
+            accentTitle(m.parentalTitle, "Digite o", "PIN", 96, true)
+            if m.pinGateAction = "settings"
+                m.parentalLead.text = "Proteção ativa: informe o PIN de 4 números para abrir Configurações."
+            else if m.pinGateAction = "removeList"
+                m.parentalLead.text = "Proteção ativa: informe o PIN de 4 números para remover esta lista."
+            else
+                m.parentalLead.text = "Proteção ativa: informe o PIN de 4 números para continuar."
+            end if
+            hint = "Aperte Voltar para cancelar."
         else
             accentTitle(m.parentalTitle, "Digite o", "PIN", 96, true)
             m.parentalLead.text = "O PIN de 4 números criado quando o controle parental foi ligado."
@@ -175,6 +205,25 @@ sub pinDone()
         paintParental("PIN errado.")
         return
     end if
+    if m.pinStep = "gate"
+        action = m.pinGateAction
+        m.pinGateAction = ""
+        m.pinGateReturn = invalid
+        m.pinClosed = CreateObject("roTimespan")
+        m.pinStep = ""
+        m.pinTyped = ""
+        if action = "settings"
+            showSettings()
+        else if action = "removeList"
+            showLists()
+            if m.removeIndex >= 0 and m.removeIndex < m.lists.Count() then m.listGrid.jumpToItem = m.removeIndex
+            confirmRemoveSelectedList()
+        else
+            showHome()
+            enterContent()
+        end if
+        return
+    end if
     if m.pinStep = "off"
         m.parental = { on: false, pin: "" }
         saveParental()
@@ -191,6 +240,18 @@ sub leavePin()
     m.pinClosed = CreateObject("roTimespan")
     m.pinStep = ""
     m.pinTyped = ""
+    if m.pinGateReturn <> invalid
+        ret = m.pinGateReturn
+        m.pinGateReturn = invalid
+        m.pinGateAction = ""
+        if ret.page = "lists"
+            showLists()
+        else
+            m.pageId = ret.pageId
+            restorePage(ret)
+        end if
+        return
+    end if
     m.parentalIndex = 0
     paintParental("")
     focusZone("parentalButtons")

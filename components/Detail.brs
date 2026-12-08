@@ -18,12 +18,15 @@ sub setupDetail()
     m.seasonIndex = 0
     m.detailData = invalid
     m.autoPlay = invalid
+    m.detailFavIndex = -1
+    m.detailWatchedIndex = -1
 end sub
 
 ' A film's or show's page; Back returns to where it was opened from.
 sub openDetail(node as object)
     if m.page <> "detail" then m.stack.push({ page: m.page, zone: m.zone, pageId: m.pageId })
     showPage("detail")
+    stopPrebuffer()
     m.detailData = invalid
     m.backdrop.uri = ""
     m.detailTitle.text = text(node.title)
@@ -36,10 +39,10 @@ sub openDetail(node as object)
     m.seasons.content = invalid
     m.episodes.content = invalid
     layoutDetail()
-    showLoading(true)
-    askApi("detail", "titulo?kind=" + text(node.kind) + "&id=" + esc(text(node.itemId)))
     m.detailIndex = 0
     focusZone("detailButtons")
+    showLoading(true)
+    askApi("detail", "titulo?kind=" + text(node.kind) + "&id=" + esc(text(node.itemId)))
 end sub
 
 sub fillDetail(data as object)
@@ -100,6 +103,18 @@ sub fillDetail(data as object)
             if at.t <> invalid and at.t > 0 then specs.push({ label: "Do começo", icon: "restart" })
         end if
     end if
+    m.detailFavIndex = -1
+    if isFavorite(kind, text(data.id))
+        specs.push({ label: "Nos favoritos", icon: "check" })
+    else
+        specs.push({ label: "Favoritar", icon: "star" })
+    end if
+    m.detailFavIndex = specs.Count() - 1
+    m.detailWatchedIndex = -1
+    if kind = "movie" or (kind = "series" and m.target <> invalid)
+        specs.push({ label: "Marcar como visto", icon: "check" })
+        m.detailWatchedIndex = specs.Count() - 1
+    end if
     m.detailButtonsList = makeButtons(m.detailButtons, specs)
     if m.detailIndex >= m.detailButtonsList.Count() then m.detailIndex = 0
 
@@ -127,12 +142,15 @@ sub fillDetail(data as object)
     if m.autoPlay <> invalid
         a = m.autoPlay
         m.autoPlay = invalid
-        if a.first = true
+        if a.first = true and m.detailFavIndex <> 0
             pressDetail(0)
         else if a.id <> invalid
             found = findEpisode(a.id)
             if found <> invalid then playEpisode(found.si, found.ei, a.start)
         end if
+    else if m.prefs <> invalid and m.prefs.prebuffer = true
+        pb = detailPlayItem(false)
+        if pb <> invalid then prebufferItem(pb)
     end if
 end sub
 
@@ -215,7 +233,7 @@ sub showSeason(index as integer)
         meta = text(ep.duration)
         progress = -1
         mark = episodeMark(text(ep.id))
-        if mark <> invalid
+        if mark <> invalid and mark[1] > 0
             if mark[0] >= mark[1] * 0.95
                 meta = "Visto"
                 progress = 1
@@ -236,12 +254,12 @@ sub onEpisode()
     eps = arrayOf(m.seasonList[m.seasonIndex].episodes)
     if at[1] < eps.Count()
         mark = episodeMark(text(eps[at[1]].id))
-        if mark <> invalid and mark[0] < mark[1] * 0.95 then start = mark[0]
+        if mark <> invalid and mark[1] > 0 and mark[0] < mark[1] * 0.95 then start = mark[0]
     end if
     playEpisode(m.seasonIndex, at[1], start)
 end sub
 
-sub playEpisode(si as integer, ei as integer, start as dynamic)
+function episodePlayItem(si as integer, ei as integer, start as dynamic) as object
     d = m.detailData
     season = m.seasonList[si]
     ep = arrayOf(season.episodes)[ei]
@@ -253,24 +271,64 @@ sub playEpisode(si as integer, ei as integer, start as dynamic)
         nextEp = arrayOf(nextSeason.episodes)[after.ei]
         item.nextEp = { id: text(nextEp.id), ep: episodeLabel(after.si, after.ei), title: text(nextEp.title), season: text(nextSeason.season), episode: text(nextEp.episode), ext: firstOf(text(nextEp.ext), "mp4"), img: firstOf(picture(nextEp.poster), firstOf(picture(d.backdrop), picture(d.poster))), si: after.si, ei: after.ei }
     end if
-    play(item)
+    return item
+end function
+
+sub playEpisode(si as integer, ei as integer, start as dynamic)
+    play(episodePlayItem(si, ei, start))
+end sub
+
+function detailPlayItem(startFromZero as boolean) as dynamic
+    d = m.detailData
+    if d = invalid then return invalid
+    if text(d.kind) = "movie"
+        start = 0
+        if not startFromZero and m.target <> invalid and m.target.t <> invalid then start = m.target.t
+        return { kind: "movie", id: text(d.id), ext: firstOf(text(d.ext), "mp4"), title: text(d.title), subtitle: text(d.year), img: firstOf(picture(d.backdrop), picture(d.poster)), start: start }
+    end if
+    t = m.target
+    if t = invalid then return invalid
+    start = 0
+    if not startFromZero and t.t <> invalid then start = t.t
+    return episodePlayItem(t.si, t.ei, start)
+end function
+
+sub markDetailTargetWatched()
+    d = m.detailData
+    if d = invalid then return
+    kind = text(d.kind)
+    if kind = "movie"
+        dur = parseDurationSeconds(text(d.duration), 5400)
+        rememberPlay({ kind: "movie", id: text(d.id), ext: firstOf(text(d.ext), "mp4"), title: text(d.title), img: firstOf(picture(d.backdrop), picture(d.poster)) }, dur, dur)
+        fillDetail(d)
+        return
+    end if
+    if kind = "series" and m.target <> invalid
+        eps = arrayOf(m.seasonList[m.target.si].episodes)
+        if m.target.ei >= 0 and m.target.ei < eps.Count()
+            epObj = eps[m.target.ei]
+            dur = parseDurationSeconds(text(epObj.duration), 3600)
+            epItem = episodePlayItem(m.target.si, m.target.ei, 0)
+            rememberPlay(epItem, dur, dur)
+            fillDetail(d)
+        end if
+    end if
 end sub
 
 ' Assistir / Continuar (from where it stopped) and Do começo.
 sub pressDetail(index as integer)
-    d = m.detailData
-    if d = invalid then return
-    if text(d.kind) = "movie"
-        start = 0
-        if index = 0 and m.target <> invalid then start = m.target.t
-        play({ kind: "movie", id: text(d.id), ext: firstOf(text(d.ext), "mp4"), title: text(d.title), subtitle: text(d.year), img: firstOf(picture(d.backdrop), picture(d.poster)), start: start })
+    if index = m.detailFavIndex and m.detailData <> invalid
+        d = m.detailData
+        toggleFavorite({ kind: text(d.kind), id: text(d.id), title: text(d.title), ext: firstOf(text(d.ext), "mp4"), img: firstOf(picture(d.poster), picture(d.backdrop)) })
+        fillDetail(d)
         return
     end if
-    t = m.target
-    if t = invalid then return
-    start = 0
-    if index = 0 and t.t <> invalid then start = t.t
-    playEpisode(t.si, t.ei, start)
+    if index = m.detailWatchedIndex and m.detailData <> invalid
+        markDetailTargetWatched()
+        return
+    end if
+    item = detailPlayItem(index <> 0)
+    if item <> invalid then play(item)
 end sub
 
 function detailKey(key as string) as boolean
@@ -303,6 +361,24 @@ function detailKey(key as string) as boolean
             focusZone("seasons")
         else if key = "left"
             focusZone("rail")
+        else if key = "options" and m.detailData <> invalid and m.seasonIndex < m.seasonList.Count()
+            at = m.episodes.rowItemFocused
+            if type(at) = "roArray" and at.Count() = 2
+                savedSi = m.seasonIndex
+                savedEi = at[1]
+                eps = arrayOf(m.seasonList[savedSi].episodes)
+                if savedEi >= 0 and savedEi < eps.Count()
+                    epObj = eps[savedEi]
+                    dur = parseDurationSeconds(text(epObj.duration), 3600)
+                    epItem = episodePlayItem(savedSi, savedEi, 0)
+                    rememberPlay(epItem, dur, dur)
+                    fillDetail(m.detailData)
+                    showSeason(savedSi)
+                    m.seasons.jumpToRowItem = [0, savedSi]
+                    m.episodes.jumpToRowItem = [0, savedEi]
+                    focusZone("episodes")
+                end if
+            end if
         end if
         return true
     end if

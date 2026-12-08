@@ -21,15 +21,17 @@ sub show()
     n = posters.Count()
     if n > 3 then n = 3
     for k = n - 1 to 0 step -1
-        p = m.fan.createChild("Poster")
-        p.loadDisplayMode = "scaleToZoom"
-        p.width = 120
-        p.height = 180
-        p.loadWidth = 120
-        p.loadHeight = 180
-        p.blendColor = shades[k]
-        p.uri = posters[k]
-        p.addFields({ k: k })
+        if posters[k] <> ""
+            p = m.fan.createChild("Poster")
+            p.loadDisplayMode = "scaleToZoom"
+            p.width = 120
+            p.height = 180
+            p.loadWidth = 120
+            p.loadHeight = 180
+            p.blendColor = shades[k]
+            p.uri = posters[k]
+            p.addFields({ k: k })
+        end if
     end for
     layout()
 end sub

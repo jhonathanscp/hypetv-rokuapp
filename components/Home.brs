@@ -16,6 +16,7 @@ sub setupHome()
     m.homeData = invalid
     m.hero = invalid
     m.rowsLift = 0
+    m.pendingRemoveContinue = ""
 end sub
 
 sub showHome()
@@ -57,6 +58,28 @@ sub fillHome(data as object)
         focusZone("rows")
     else if m.zone <> "rail"
         focusZone(m.zone)
+    end if
+    if m.pendingStartPage <> invalid and m.pendingStartPage <> "" and m.zone <> "video"
+        targetPage = m.pendingStartPage
+        m.pendingStartPage = ""
+        if targetPage = "movie" or targetPage = "series"
+            showSection(targetPage)
+            return
+        else if targetPage = "live" and m.live = true
+            showSection("live")
+            return
+        else if targetPage = "lastLive" and m.live = true
+            ll = invalid
+            if m.prefs <> invalid then ll = m.prefs.lastLive
+            if type(ll) = "roAssociativeArray" and text(ll.id) <> "" and text(ll.lk) = listKey(currentList())
+                m.zapList = [{ id: text(ll.id), title: text(ll.title), img: "" }]
+                m.zapIndex = 0
+                play({ kind: "live", id: text(ll.id), title: text(ll.title), subtitle: "", img: "", ext: "m3u8" })
+            else
+                showSection("live")
+            end if
+            return
+        end if
     end if
 end sub
 
@@ -140,6 +163,18 @@ sub buildRows()
         end for
         sizes.push([352, 276])
         heights.push(276 + 72)
+    end if
+    favs = visibleFavorites()
+    if favs.Count() > 0
+        r = root.createChild("ContentNode")
+        r.title = "Favoritos"
+        for each f in favs
+            mode = "poster"
+            if text(f.kind) = "live" then mode = "channelPoster"
+            addItem(r, { id: f.id, kind: f.kind, title: f.title, poster: f.img, ext: f.ext, rating: "", year: "" }, 0, mode, true)
+        end for
+        sizes.push([212, 396])
+        heights.push(396 + 72)
     end if
     rows = []
     if m.homeData <> invalid then rows = arrayOf(m.homeData.rows)
@@ -262,6 +297,38 @@ function homeKey(key as string) as boolean
             focusZone("rail")
             return true
         end if
+        if key = "options" and m.rows.content <> invalid
+            at = m.rows.rowItemFocused
+            if type(at) = "roArray" and at.Count() = 2
+                row = m.rows.content.getChild(at[0])
+                if row <> invalid
+                    node = row.getChild(at[1])
+                    if node <> invalid and node.hasField("pk")
+                        m.pendingRemoveContinue = text(node.getField("pk"))
+                        confirm("Remover de Continuar assistindo?", text(node.title), ["Remover", "Cancelar"], "onRemoveContinueChosen")
+                        return true
+                    end if
+                end if
+            end if
+        end if
     end if
     return false
 end function
+
+sub onRemoveContinueChosen()
+    choice = m.top.dialog.buttonSelected
+    m.top.dialog.close = true
+    if choice = 0 and m.pendingRemoveContinue <> ""
+        removeContinueItem(m.pendingRemoveContinue)
+        m.pendingRemoveContinue = ""
+        refreshContinue()
+        if m.rows.content <> invalid
+            focusZone("rows")
+        else
+            focusZone("hero")
+        end if
+        return
+    end if
+    m.pendingRemoveContinue = ""
+    focusZone("rows")
+end sub
